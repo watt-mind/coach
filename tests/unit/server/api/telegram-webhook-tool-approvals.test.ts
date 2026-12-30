@@ -172,8 +172,9 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
     sendTelegramMessage.mockResolvedValue(undefined)
     sendTelegramAction.mockResolvedValue(undefined)
     prepareAI.mockResolvedValue({
-      google: (modelName: string) => ({ modelId: modelName }),
-      modelName: 'gemini-flash',
+      languageModel: { modelId: 'gemini-3.1-flash-lite' },
+      modelSettings: { model: 'flash', modelId: 'gemini-3.1-flash-lite' },
+      modelName: 'gemini-3.1-flash-lite',
       tools: {},
       systemInstruction: 'You are Coach Watts.'
     })

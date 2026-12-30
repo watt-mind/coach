@@ -202,6 +202,54 @@ describe('usePlanArchitect Composable', () => {
       expect(await architect.sent()).toEqual([[], ['g']])
     })
 
+    it('brings the sessions of a week off back when it is trained after all (CW-1633)', async () => {
+      const architect = start({ ...open, id: 'g' }, { ...open, id: 'own', managedBy: 'USER' })
+      const { updateWeekTarget, confirmWeekOff, hasUnsavedChanges } = architect
+      const week = () => architect.draftPlan.value.blocks[0].weeks[0]
+      const ids = () => week().workouts.map(({ id }: any) => id)
+      await architect.savePlan()
+      const turnOff = () => {
+        updateWeekTarget('week-1', 'volumeTargetMinutes', 0)
+        confirmWeekOff()
+      }
+
+      turnOff()
+      expect(ids()).toEqual(['own'])
+      // By its hours in the table, then the load
+      updateWeekTarget('week-1', 'volumeTargetMinutes', 300)
+      updateWeekTarget('week-1', 'tssTarget', 250)
+      expect(ids()).toEqual(['g', 'own'])
+      expect(hasUnsavedChanges.value).toBe(false)
+
+      // A restored session is edited like any other, and is back as edited after another week off
+      architect.openWorkoutEditor('week-1', 0, week().workouts[0])
+      architect.editingWorkout.value.title = 'Edited'
+      architect.applyWorkoutEditor()
+      turnOff()
+      architect.openWeekEditor('block-1', week())
+      Object.assign(architect.editingWeek.value, { volumeTargetMinutes: 240, tssTarget: 200 })
+      architect.applyWeekEditor()
+      expect(week().workouts[0]).toMatchObject({ id: 'g', title: 'Edited' })
+      expect(await architect.sent()).toEqual([[], []])
+
+      turnOff()
+      expect(await architect.sent()).toEqual([[], ['g']])
+      updateWeekTarget('week-1', 'volumeTargetMinutes', 300)
+      expect(ids()).toEqual(['own'])
+    })
+
+    it('adds a session again that was restored while its removal was saved (CW-1633)', async () => {
+      const architect = start({ ...open, id: 'g', title: 'Ride' })
+      architect.updateWeekTarget('week-1', 'volumeTargetMinutes', 0)
+      architect.confirmWeekOff()
+      const saving = architect.savePlan()
+      architect.updateWeekTarget('week-1', 'volumeTargetMinutes', 300)
+      await saving
+      const [session] = architect.draftPlan.value.blocks[0].weeks[0].workouts
+      expect(session).toMatchObject({ id: expect.stringMatching(/^temp-/), title: 'Ride' })
+      expect(architect.hasUnsavedChanges.value).toBe(true)
+    })
+
     it('keeps the week editor open until a week off is confirmed', () => {
       const architect = start({ ...open, id: 'g' })
       architect.openWeekEditor('block-1', architect.week)

@@ -18,6 +18,14 @@ const baseWorkout = {
   averageSpeed: 7
 }
 
+it('lets other requests go on while an image is drawn', async () => {
+  let served = false
+  setImmediate(() => (served = true))
+  const image = await imageGenerator.generateWorkoutImage(baseWorkout, { ratio: 'square' })
+  expect(served).toBe(true)
+  expect(image.subarray(1, 4).toString()).toBe('PNG')
+}, 60_000)
+
 describe('workout image template selection', () => {
   it('uses corrected distance for image pace', () => {
     expect(

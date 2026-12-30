@@ -220,12 +220,19 @@ export function startsWithImpossibleDay(value: string): boolean {
   return day !== undefined && !parseCalendarDate(day)
 }
 
+/** Phones set to the Thai calendar send its year, 543 ahead: 2569 for 2026. */
+function fromBuddhistYear(value: string): string {
+  const year = /^(2[45]\d{2})-/.exec(value)?.[1]
+  return year ? `${Number(year) - 543}${value.slice(4)}` : value
+}
+
 /**
  * The stored day of a wellness entry dated `value`. The read API serializes a calendar day as
  * midnight UTC, and an offset-free input is a wall time, so both name their day as written. Any
  * other moment counts for the athlete's local day.
  */
-export function parseWellnessDay(value: string, timezone: string): Date | null {
+export function parseWellnessDay(input: string, timezone: string): Date | null {
+  const value = fromBuddhistYear(input)
   const parsed = parseIsoDateOrTimestamp(value)
   if (!parsed) return null
 

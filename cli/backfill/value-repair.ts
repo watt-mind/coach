@@ -22,6 +22,8 @@ export type ValueRepair<Row extends { id: string; userId: string }> = {
   find: (prisma: PrismaClient, userId?: string) => Promise<Row[]>
   /** Changes the rows that still are as they were found, and returns their ids. */
   repair: (tx: Prisma.TransactionClient, rows: Row[]) => Promise<string[]>
+  /** What follows from the changed rows, once they are saved. */
+  afterRepair?: (rows: Row[]) => Promise<void>
   /** Gives the rows that still are as the repair left them their old values. */
   restore: (tx: Prisma.TransactionClient, rows: Row[]) => Promise<string[]>
 }
@@ -43,16 +45,26 @@ export async function applyValueRepair<Row extends { id: string; userId: string 
   rows: Row[],
   undo: Pick<RepairUndoFile<ValueStep<Row>>, 'save'>
 ) {
-  const sum = { changed: 0, skipped: 0, failed: 0 }
+  const sum = { changed: 0, skipped: 0, failed: 0, incomplete: [] as string[] }
   for (const step of toBatches(rows)) {
     undo.save(step)
+    let isSaved = false
     try {
       const changed = await prisma.$transaction((tx) => repair.repair(tx, step.rows))
       undo.save({ ...step, changed })
       sum.changed += changed.length
       sum.skipped += step.rows.length - changed.length
+      isSaved = true
+      await repair.afterRepair?.(step.rows.filter((row) => changed.includes(row.id)))
     } catch (error) {
       if (error instanceof UndoWriteError) throw error
+      if (isSaved) {
+        sum.incomplete.push(step.userId)
+        console.error(
+          chalk.red(`Account ${step.userId}: saved, but not completed (${describeError(error)})`)
+        )
+        continue
+      }
       sum.failed += step.rows.length
       console.error(chalk.red(`Account ${step.userId} failed (${describeError(error)})`))
     }
@@ -139,7 +151,7 @@ export function createValueRepairCommand<Row extends { id: string; userId: strin
             `Done. Changed: ${sum.changed} of ${rows.length}, changed meanwhile: ${sum.skipped}, failed: ${sum.failed}`
           )
         )
-        if (sum.failed > 0) process.exitCode = 1
+        if (sum.failed > 0 || sum.incomplete.length > 0) process.exitCode = 1
       })
     })
 }

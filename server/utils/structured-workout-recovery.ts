@@ -1,6 +1,7 @@
 import {
   hasValidRepeatBlockRecovery,
   isLeafWorkStep,
+  type ThresholdRefs,
   workStepSignature
 } from './structured-workout-validation'
 import { plannedStepReps } from '../../shared/planned-step-traversal'
@@ -57,7 +58,8 @@ function addBetween(
   steps: any[],
   targets: Record<string, any>,
   isSwim: boolean,
-  multiplier: number
+  multiplier: number,
+  refs?: ThresholdRefs
 ): number {
   let added = 0
 
@@ -67,9 +69,9 @@ function addBetween(
     const reps = repsOf(step)
 
     if (hasChildren(step)) {
-      added += addBetween(step.steps, targets, isSwim, multiplier * reps)
+      added += addBetween(step.steps, targets, isSwim, multiplier * reps, refs)
       // Its children are repaired by now, so what is still invalid is the block itself.
-      if (reps > 1 && !hasValidRepeatBlockRecovery([step]).valid) {
+      if (reps > 1 && !hasValidRepeatBlockRecovery([step], { refs }).valid) {
         const work = step.steps.reduce((sum: number, child: any) => sum + secondsOf(child), 0)
         // Swimmers rest at the wall, not in a step of its own.
         if (isSwim) step.steps[step.steps.length - 1].restSeconds = 20
@@ -79,7 +81,7 @@ function addBetween(
           added += rest.durationSeconds * multiplier * reps
         }
       }
-    } else if (reps > 1 && !hasValidRepeatBlockRecovery([step]).valid) {
+    } else if (reps > 1 && !hasValidRepeatBlockRecovery([step], { refs }).valid) {
       if (isSwim) step.restSeconds = 20
       else {
         const { reps: _reps, repeat: _repeat, intervals: _intervals, ...work } = step
@@ -97,7 +99,7 @@ function addBetween(
       isLeafWorkStep(next) &&
       !workStepSignature(current).startsWith('0|0|') &&
       workStepSignature(current) === workStepSignature(next) &&
-      !hasValidRepeatBlockRecovery([current, next]).valid
+      !hasValidRepeatBlockRecovery([current, next], { refs }).valid
     ) {
       if (isSwim) current.restSeconds = 20
       else {
@@ -125,13 +127,13 @@ const totalSeconds = (steps: any[]): number =>
  */
 export function repairMissingRecovery(
   steps: unknown,
-  options: { plannedDurationSec: number; workoutType?: string | null }
+  options: { plannedDurationSec: number; workoutType?: string | null; refs?: ThresholdRefs }
 ) {
   if (!Array.isArray(steps)) return 0
   const isSwim = String(options.workoutType || '')
     .toLowerCase()
     .includes('swim')
-  const added = addBetween(steps, easyTargets(steps), isSwim, 1)
+  const added = addBetween(steps, easyTargets(steps), isSwim, 1, options.refs)
 
   let excess =
     options.plannedDurationSec > 0

@@ -361,6 +361,52 @@ describe('planService.replanStructure', () => {
     expect([weekStarts('base'), weekStarts('build')]).toEqual(before)
   })
 
+  it('starts a new block behind a week that comes after a break (CW-1633)', async () => {
+    seedPlan({ a: 3 })
+    for (const week of [db.weeks[2], db.plan.blocks[0].weeks[2]]) {
+      Object.assign(week, { startDate: day(35), endDate: day(41) })
+    }
+    db.plan.targetDate = day(42)
+
+    await replan(['a', 3])
+    expect(weekStarts('a')).toEqual([0, 7, 35].map((offset) => iso(day(offset))))
+    expect(db.plan.targetDate).toEqual(day(42))
+
+    await replan(['a', 3], ['new-1', 1])
+    expect(weekStarts('a')).toEqual([0, 7, 35].map((offset) => iso(day(offset))))
+    expect(weekStarts('block-1')).toEqual([iso(day(42))])
+    expect(db.plan.targetDate).toEqual(day(49))
+  })
+
+  it('removes only the sessions that a question named (CW-1633)', async () => {
+    seedPlan({ a: 2, b: 2 })
+    await planService.replanStructure(
+      'user-1',
+      'plan-1',
+      [
+        {
+          id: 'a',
+          name: 'a',
+          type: 'BASE',
+          primaryFocus: 'AEROBIC_ENDURANCE',
+          durationWeeks: 1,
+          order: 1
+        }
+      ],
+      undefined,
+      ['asked']
+    )
+    for (const weekIds of [['b-w1', 'b-w2'], ['a-w2']]) {
+      expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledWith(
+        tx,
+        'user-1',
+        weekIds,
+        expect.any(Date),
+        { id: { in: ['asked'] } }
+      )
+    }
+  })
+
   it('keeps the generated weeks when no week changes', async () => {
     seedPlan({ a: 2, b: 2 })
     await replan(['a', 2], ['b', 2])
@@ -473,7 +519,9 @@ describe('planService.replanStructure', () => {
     // An end that is not a goal day follows the length of the blocks.
     db.plan.targetDate = day(13)
     await replan(['a', 2])
-    expect(db.plan.targetDate).toEqual(day(14))
+    expect(db.plan.targetDate).toEqual(day(13))
+    await replan(['a', 3])
+    expect(db.plan.targetDate).toEqual(day(21))
   })
 
   it('leaves existing dates alone when the block start is unchanged', async () => {

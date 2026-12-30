@@ -7,15 +7,15 @@ import {
   type ModelMessage
 } from 'ai'
 import { cutAtCharacters } from '../../../shared/truncate-text'
-import { createGeminiProvider } from '../gemini-provider'
-import { calculateLlmCost } from '../ai-config'
-import { getLlmOperationSettings } from '../ai-operation-settings'
+import { addLlmUsage, describeLlmUsage, getModelProvider, type LlmTokenUsage } from '../ai-config'
+import { getLlmOperationSettings, type LlmOperationSettings } from '../ai-operation-settings'
+import { withModelForFiles } from '../gemini-fallback'
 import { getToolsWithContext } from '../ai-tools'
 import { getUserAiSettings } from '../ai-user-settings'
 import { prisma } from '../db'
 import { getUserTimezone } from '../date'
 import { formatErrorForLog } from '../errorFormatter'
-import { buildGoogleProviderOptions } from '../gemini'
+import { buildModelProviderOptions, createModelProvider } from '../ai-models'
 import {
   boundMessagesForModel,
   buildPersistedToolCalls,
@@ -72,7 +72,7 @@ import {
 } from './answer-texts'
 import { findServerMessage } from '../../../shared/server-messages'
 import { loadWarningReasons } from '../plans/load-warning'
-import { findSavedChange, UNCERTAIN_CHANGE_MESSAGE } from './uncertain-changes'
+import { findSavedChange, UNCERTAIN_CHANGE_MESSAGE, withConfirmation } from './uncertain-changes'
 import {
   classifyChatSkills,
   composeSkillInstructions,
@@ -1104,12 +1104,19 @@ export function buildEmptyResponseFallbackFromToolResults(
   return lines.join('\n')
 }
 
+/** The older Gemini models have fixed chat settings, all others follow the admin settings. */
+export function getChatProviderOptions(settings: LlmOperationSettings) {
+  return /^gemini-(?!4|helium)/.test(settings.modelId)
+    ? getHardcodedChatProviderOptions(settings.model, settings.modelId)
+    : buildModelProviderOptions(settings.modelId, settings.thinkingLevel, settings.thinkingBudget)
+}
+
 export function getHardcodedChatProviderOptions(modelType: 'flash' | 'pro', modelId: string) {
   if (modelType === 'pro') {
-    return buildGoogleProviderOptions(modelId, 'high', 0)
+    return buildModelProviderOptions(modelId, 'high', 0)
   }
 
-  return buildGoogleProviderOptions(modelId, 'low', 2000)
+  return buildModelProviderOptions(modelId, 'low', 2000)
 }
 
 export function shouldScheduleChatRoomSummary(input: {
@@ -1458,7 +1465,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       ensureTurnNotAborted()
       const roomMetadata = (turn.room.metadata as any) || {}
 
-      const [instructionWithMemory, opSettings, routedSkillSelection] = await Promise.all([
+      const [instructionWithMemory, chatSettings, routedSkillSelection] = await Promise.all([
         composeChatSystemInstruction({
           userId: turn.userId,
           roomId: turn.roomId,
@@ -1486,8 +1493,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         readSentAt(submittedMessages.findLast((message) => message?.role === 'user')) ??
         turn.createdAt
 
-      const google = createGeminiProvider()
-      const modelName = opSettings.modelId
+      const languageModel = createModelProvider()
       const allTools = getToolsWithContext(turn.userId, timezone, aiSettings, turn.roomId, {
         turnId: turn.id,
         lineageId: turn.lineageId,
@@ -1556,7 +1562,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       let pendingTextDeltaStatus: string = CHAT_TURN_STATUS.STREAMING
       let firstDeltaSent = false
       let textDeltaFlushChain: Promise<void> = Promise.resolve()
-      let latestUsage: any = null
+      /** Of the steps that no usage row holds yet, for a turn that ends without an answer. */
+      let turnUsage: LlmTokenUsage = {}
       const persistToolResultMessages = async (toolResults: any[]) => {
         if (!toolResults.length) return
 
@@ -1808,6 +1815,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       const coreMessages = sanitizeCoreMessagesForToolApprovals(
         await transformHistoryToCoreMessages(historyMessages)
       )
+      const opSettings = withModelForFiles(chatSettings, coreMessages)
+      const modelName = opSettings.modelId
       ensureTurnNotAborted()
       const declinedCall = approvedContinuation
         ? null
@@ -1943,34 +1952,17 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         durationMs: number
         repairPromptUsed: boolean
       }) {
+        turnUsage = {}
         try {
-          const promptTokens = params.usage?.inputTokens || 0
-          const completionTokens = params.usage?.outputTokens || 0
-          const cachedTokens = params.usage?.inputTokenDetails?.cacheReadTokens || 0
-          const reasoningTokens = params.usage?.outputTokenDetails?.reasoningTokens || 0
-          const estimatedCost = calculateLlmCost(
-            modelName,
-            promptTokens,
-            completionTokens + reasoningTokens,
-            cachedTokens
-          )
-
           await prisma.llmUsage.create({
             data: {
               userId: activeTurn.userId,
               turnId: activeTurn.id,
-              provider: 'gemini',
-              model: modelName,
+              ...describeLlmUsage(modelName, params.usage),
               modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
               operation: 'chat_attempt',
               entityType: 'ChatTurn',
               entityId: activeTurn.id,
-              promptTokens,
-              completionTokens,
-              cachedTokens,
-              reasoningTokens,
-              totalTokens: promptTokens + completionTokens,
-              estimatedCost,
               durationMs: params.durationMs,
               ttft: firstOutputLatencyMs,
               retryCount: params.attemptIndex,
@@ -2005,34 +1997,17 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         attemptIndex: number
         repairPromptUsed: boolean
       }) {
+        turnUsage = {}
         try {
-          const promptTokens = params.usage.inputTokens || 0
-          const completionTokens = params.usage.outputTokens || 0
-          const cachedTokens = params.usage.inputTokenDetails?.cacheReadTokens || 0
-          const reasoningTokens = params.usage?.outputTokenDetails?.reasoningTokens || 0
-          const estimatedCost = calculateLlmCost(
-            modelName,
-            promptTokens,
-            completionTokens + reasoningTokens,
-            cachedTokens
-          )
-
           await prisma.llmUsage.create({
             data: {
               userId: activeTurn.userId,
               turnId: activeTurn.id,
-              provider: 'gemini',
-              model: modelName,
+              ...describeLlmUsage(modelName, params.usage),
               modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
               operation: 'chat',
               entityType: 'ChatMessage',
               entityId: draft.id,
-              promptTokens,
-              completionTokens,
-              cachedTokens,
-              reasoningTokens,
-              totalTokens: promptTokens + completionTokens,
-              estimatedCost,
               durationMs: params.durationMs,
               ttft: firstOutputLatencyMs,
               retryCount: params.attemptIndex,
@@ -2236,7 +2211,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       ensureTurnNotAborted()
       currentPhase = 'awaiting_first_output'
 
-      const providerOptions = getHardcodedChatProviderOptions(opSettings.model, modelName)
+      const providerOptions = getChatProviderOptions(opSettings)
 
       /** What the model gets when only the answer after the last allowed step is asked for again. */
       let lastStepMessages: ModelMessage[] | null = null
@@ -2290,7 +2265,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         }
 
         const result = streamText({
-          model: google(modelName),
+          model: languageModel(modelName),
           instructions: attemptSystemInstruction,
           messages: lastStepMessages ?? normalizedMessages,
           tools,
@@ -2365,7 +2340,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           }) => {
             markProgress()
             await flushPendingTextDelta()
-            latestUsage = usage
+            turnUsage = addLlmUsage(turnUsage, usage)
             startsNewStep = true
             // The SDK can go on after a step that failed. Only an error with no good step after it
             // leaves the answer unfinished.
@@ -2409,7 +2384,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               // `content` and `toolCalls` cover all steps, but `text` is only the last step's. The
               // answer is everything that was streamed.
               const { usage, toolCalls: finalCalls, finishReason } = event
-              latestUsage = usage
               if (!assistantText.trim()) assistantText = event.text || ''
               currentPhase = 'completed'
               // The model called a tool where none is allowed. A few words before that, such as
@@ -2604,6 +2578,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 .update({
                   where: { id: earlyUsage.id },
                   data: {
+                    provider: getModelProvider(modelName),
                     model: modelName,
                     success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
                     errorType: shouldFallbackForEmptyResponse
@@ -2753,7 +2728,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             firstDeltaSent = false
           }
           lastPersistAt = 0
-          latestUsage = null
           currentPhase = 'awaiting_first_output'
         }
 
@@ -2789,7 +2763,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             : terminalFailureReason ||
               (error?.name === 'AbortError' ? 'Turn aborted.' : TURN_FAILED_MESSAGE)
         if (savedChange?.confirmation) {
-          assistantText = savedChange.confirmation
+          assistantText = withConfirmation(assistantText, savedChange.confirmation)
         } else if (refusedApprovalText && !assistantText.trim()) {
           assistantText = refusedApprovalText
         }
@@ -2892,7 +2866,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           .update({
             where: { id: earlyUsage.id },
             data: {
-              model: modelName,
+              ...describeLlmUsage(modelName, turnUsage),
               success: completedFromMutation,
               errorType:
                 (completedFromMutation ? 'RECOVERED_COMPLETED_MUTATION' : '') ||

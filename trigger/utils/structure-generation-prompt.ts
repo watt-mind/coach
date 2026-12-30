@@ -279,14 +279,14 @@ export function buildLegacyStructureInstructions(params: {
       : `Create a NEW structure matching ${durationMinutes} minutes.`
     return `INSTRUCTIONS:
 - ${structureLine}
-- Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps between active work intervals.
+- Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps between active work intervals, over-unders by time excepted.
 - Respect feedback; preserve objective unless explicitly changed.
 - In-session steps only. coachInstructions: what changed and why.`
   }
 
   return `INSTRUCTIONS:
 - Create steps (Warmup, Intervals, Rest, Cooldown) matching ${durationMinutes} minutes.
-- Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps (e.g. Rest step between Active work intervals) instead of continuous work blocks.
+- Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps (e.g. Rest step between Active work intervals) instead of continuous work blocks, over-unders by time excepted.
 - ${
     params.preserveExistingStructure
       ? 'Regenerate while preserving session identity unless title/description require change.'
@@ -321,7 +321,7 @@ export function buildSportSpecificInstructions(params: {
     return `FOR CYCLING:
 - ${targets}
 - Include cadence (RPM) on every step; vary cadence on focus steps.
-- Repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work intervals.
+- Repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work intervals, over-unders by time excepted.
 - Avoid repeated identical 20+ minute blocks unless repeats are requested.`
   }
 
@@ -330,7 +330,7 @@ export function buildSportSpecificInstructions(params: {
 - Give each step one length: a distance (meters) when it is meant as a distance (400 m repeats), otherwise a duration. Never estimate the other.
 - ${runPaceUnitInstruction}
 - ${params.steadyTargetStyleRule}
-- Repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work sets.
+- Repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work sets, over-unders by time excepted.
 - In-session segments only; no static stretching as steps.
 - Respect quality spacing between hard efforts.`
   }
@@ -428,7 +428,7 @@ export function buildDraftOutputRules(params: { preserveExistingStructure: boole
 - Use \`target.units\` from: %, w, bpm, LTHR, Pace, /km.
 - Percentages use decimal fractions (0.80 = 80%).
 - Use \`durationSeconds\` for timed steps; \`distanceMeters\` when distance is central.
-- Use nested \`steps\` plus \`reps\` for repeats. Interval repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work steps (e.g. Rest steps or explicit restSeconds).
+- Use nested \`steps\` plus \`reps\` for repeats. Interval repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work steps (e.g. Rest steps or explicit restSeconds). Only an over-under by time in a ride or run needs none: its easier part is at or below threshold and at least 5% easier than the harder one. Sets of over-unders still need rest between the sets.
 - Every step needs a clear purpose and \`intent\`.
 - In-session steps only; no stretching/mobility as steps.
 - Put recovery guidance in \`coachInstructions\`, not \`steps\`.

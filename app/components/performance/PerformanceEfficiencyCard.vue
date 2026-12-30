@@ -16,7 +16,24 @@
         {{ $t({ key: 'retry', ns: 'common' }) }}
       </UButton>
     </div>
-    <EfficiencyTrendChart v-else :trends="trends" :loading="pending" :settings="settings" />
+    <template v-else>
+      <EfficiencyTrendChart
+        :trends="trends"
+        :loading="pending"
+        :settings="settings"
+        :metric="data?.metric"
+        :total="data?.total"
+      />
+      <p v-if="data?.total && !pending" class="mt-3 text-xs text-muted">
+        {{
+          t(data.metric === 'pace' ? 'efficiency_basis_pace' : 'efficiency_basis_power', {
+            sport: activityTypeLabel(data.sport),
+            shown: trends.length,
+            total: data.total
+          })
+        }}
+      </p>
+    </template>
   </UiFold>
 </template>
 
@@ -37,7 +54,7 @@
   defineEmits(['settings'])
 
   const { t } = useTranslate('performance')
-  const { enumLabel } = useEnumLabel()
+  const { enumLabel, activityTypeLabel } = useEnumLabel()
 
   const { data, pending, error, refresh } = (useFetch as any)('/api/scores/efficiency-trends', {
     server: false,
@@ -56,7 +73,8 @@
     const size = Math.min(3, Math.floor(trends.value.length / 3))
     if (!size) return null
     const average = (values: any[]) =>
-      values.reduce((sum, item) => sum + item.efficiencyFactor, 0) / values.length
+      values.reduce((sum, item) => sum + (item.metersPerBeat ?? item.efficiencyFactor), 0) /
+      values.length
     const start = average(trends.value.slice(0, size))
     const change = (average(trends.value.slice(-size)) - start) / start
     if (change > 0.02) return 'IMPROVING'
@@ -64,6 +82,12 @@
   })
 
   const summary = computed(() =>
-    direction.value ? `${enumLabel(direction.value)} · ${props.periodLabel}` : props.periodLabel
+    [
+      direction.value && enumLabel(direction.value),
+      data.value?.sport && activityTypeLabel(data.value.sport),
+      props.periodLabel
+    ]
+      .filter(Boolean)
+      .join(' · ')
   )
 </script>

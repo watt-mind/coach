@@ -10,14 +10,15 @@ import {
   getStartOfDaysAgoUTC
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
-import { buildEfficiencyTrendData } from '../../utils/efficiency-trends'
+import { buildEfficiencyTrendData, selectComparableEfforts } from '../../utils/efficiency-trends'
 import { isAllTime } from '../../../shared/all-time'
 
 defineRouteMeta({
   openAPI: {
     tags: ['Scores'],
     summary: 'Get efficiency trends',
-    description: 'Returns efficiency factor (Power/HR) and decoupling trends.',
+    description:
+      'Returns the efficiency of comparable sessions of one sport: power per heartbeat, or meters per heartbeat for runs without power. Without a sport, the one with the most such sessions.',
     inputSchema: [
       {
         name: 'days',
@@ -52,12 +53,19 @@ defineRouteMeta({
                       date: { type: 'string' },
                       timestamp: { type: 'string', format: 'date-time' },
                       workoutId: { type: 'string', nullable: true },
-                      efficiencyFactor: { type: 'number' },
+                      efficiencyFactor: { type: 'number', nullable: true },
+                      metersPerBeat: { type: 'number', nullable: true },
                       decoupling: { type: 'number', nullable: true },
                       normalizedPower: { type: 'number', nullable: true },
                       averageHr: { type: 'number', nullable: true }
                     }
                   }
+                },
+                sport: { type: 'string', nullable: true },
+                metric: { type: 'string', enum: ['power', 'pace'], nullable: true },
+                total: {
+                  type: 'integer',
+                  description: 'Sessions of this sport with the values, also those left out'
                 }
               }
             }
@@ -108,7 +116,7 @@ export default defineEventHandler(async (event) => {
     Prisma.sql`"isDuplicate" = false`,
     Prisma.sql`"date" >= ${startDate}`,
     Prisma.sql`"date" <= ${until}`,
-    Prisma.sql`("averageWatts" > 0 OR "normalizedPower" > 0)`,
+    Prisma.sql`("averageWatts" > 0 OR "normalizedPower" > 0 OR "distanceMeters" > 0)`,
     Prisma.sql`"averageHr" > 0`
   ]
 
@@ -123,6 +131,10 @@ export default defineEventHandler(async (event) => {
     Array<{
       id: string
       date: Date
+      type: string | null
+      durationSec: number
+      distanceMeters: number | null
+      elevationGain: number | null
       normalizedPower: number | null
       averageWatts: number | null
       averageHr: number | null
@@ -133,6 +145,10 @@ export default defineEventHandler(async (event) => {
     SELECT
       "id",
       "date",
+      "type",
+      "durationSec",
+      "distanceMeters",
+      "elevationGain",
       "normalizedPower",
       "averageWatts",
       "averageHr",
@@ -146,6 +162,10 @@ export default defineEventHandler(async (event) => {
   const relevantWorkouts = rows.map((row) => ({
     id: row.id,
     date: row.date,
+    type: row.type,
+    durationSec: row.durationSec,
+    distanceMeters: row.distanceMeters,
+    elevationGain: row.elevationGain,
     normalizedPower: row.normalizedPower,
     averageWatts: row.averageWatts,
     averageHr: row.averageHr,
@@ -160,15 +180,13 @@ export default defineEventHandler(async (event) => {
         : null
   }))
 
-  // Calculate EF for each workout
-  // EF = Normalized Power / Average Heart Rate
-  // Decoupling (Pa:Hr) would ideally come from the source (Intervals.icu/Strava Analysis)
-  // If we don't have decoupling pre-calculated, we can't accurately calc it from summary stats alone
-  // So we'll check if 'efficiencyFactor' or 'decoupling' is in rawJson, or estimate EF.
-
-  const data = buildEfficiencyTrendData(relevantWorkouts)
+  const selected = selectComparableEfforts(relevantWorkouts)
 
   return {
-    trends: data
+    trends: buildEfficiencyTrendData(selected.efforts, selected.metric ?? 'power'),
+    // A choice such as `TrailRun` is part of a sport, so its own name says what is shown
+    sport: selected.sport && (sport ?? selected.sport),
+    metric: selected.metric,
+    total: selected.total
   }
 })

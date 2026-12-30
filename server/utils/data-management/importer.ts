@@ -250,6 +250,7 @@ class ArchiveWriter {
 
     await insertOwn('goal')
     await insertOwn('event')
+    await this.insert('eventCourse', listOf(plans?.events, 'course'))
     await this.linkGoalEvents(plans?.goals ?? [])
     await insertOwn('trainingPlanFolder')
     await insertOwn('trainingPlan')

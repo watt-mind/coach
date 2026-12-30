@@ -3,7 +3,8 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
-import { attachStreamsToWorkouts } from '../../../utils/repositories/workoutStreamRepository'
+import type { WorkoutStreamSeriesField } from '../../../utils/repositories/workoutStreamRepository'
+import { mapComparisonSeries } from '../../../utils/analytics/comparison-series'
 import { getLapMetricValues, withAthleteSplits } from '../../../utils/analytics/lap-metrics'
 import { formatUserDate } from '../../../utils/date'
 
@@ -36,10 +37,6 @@ export default defineEventHandler(async (event) => {
     comparison.workoutIds
   )
 
-  // CW-379: `streams` only covers the legacy V1 table, so lap comparison came
-  // back "no comparable lap data" for V2-only workouts. `lapSplits` is an
-  // optional column, so it has to be requested explicitly on top of the
-  // repository's baseline (which has the time, power and heart rate series).
   const workoutRecords = await prisma.workout.findMany({
     where: { id: { in: workoutIds } },
     select: {
@@ -52,21 +49,20 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  const workouts = await attachStreamsToWorkouts(workoutRecords, {
-    fields: [
-      'lapSplits',
-      'distance',
-      ...(comparison.field === 'avgPower' ? ['extrasMeta' as const] : [])
-    ]
-  })
+  const fields: WorkoutStreamSeriesField[] = ['lapSplits']
+  const miles = user.distanceUnits === 'Miles'
+  if (miles || comparison.field === 'avgPower' || comparison.field === 'avgHr') fields.push('time')
+  if (miles) fields.push('distance')
+  if (comparison.field === 'avgPower') fields.push('watts', 'extrasMeta')
+  if (comparison.field === 'avgHr') fields.push('heartrate')
 
-  const byId = new Map(workouts.map((workout) => [workout.id, workout]))
-  const ordered = workoutIds.map((id) => byId.get(id)).filter(Boolean)
-
-  const series = ordered
-    .map((workout: any) => {
+  const series = await mapComparisonSeries(
+    workoutIds,
+    workoutRecords,
+    fields,
+    (workout, streams) => {
       const values = getLapMetricValues(
-        withAthleteSplits(workout, user.distanceUnits),
+        withAthleteSplits({ ...workout, streams }, user.distanceUnits),
         comparison.field
       )
       if (values.length === 0) return null
@@ -75,8 +71,8 @@ export default defineEventHandler(async (event) => {
         label: `${formatUserDate(workout.date, workout.user?.timezone || 'UTC', 'MMM d')} · ${workout.title} · ${workout.user?.name || 'Athlete'}`,
         values
       }
-    })
-    .filter(Boolean)
+    }
+  )
 
   if (series.length === 0) {
     return {
@@ -86,12 +82,12 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const maxIntervals = series.reduce((max, current: any) => Math.max(max, current.values.length), 0)
+  const maxIntervals = series.reduce((max, current) => Math.max(max, current.values.length), 0)
   const labels = Array.from({ length: maxIntervals }, (_, index) => `Lap ${index + 1}`)
 
   return {
     labels,
-    datasets: series.map((entry: any) => ({
+    datasets: series.map((entry) => ({
       label: entry.label,
       data: labels.map((_, index) => entry.values[index] ?? null),
       type: 'line'

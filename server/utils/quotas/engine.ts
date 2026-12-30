@@ -13,12 +13,14 @@ import type { QuotaStatus } from '~~/app/types/quotas'
 import { getUserTimezone, getStartOfDayUTC, getEndOfDayUTC } from '../date'
 import { resolveConfiguredEffectiveTier } from '../entitlements'
 import { getActivePromotionalGrant } from '../partner-campaigns'
+import { assertBelowCostCeiling } from './cost-ceiling'
 
 /** The tier that counts for limits: paid plan, trial and promotional grant, highest wins. */
 export async function resolveEffectiveTierForUser(
-  userId: string
+  userId: string,
+  client: Prisma.TransactionClient = prisma
 ): Promise<SubscriptionTier | null> {
-  const user = await prisma.user.findUnique({
+  const user = await client.user.findUnique({
     where: { id: userId },
     select: {
       subscriptionTier: true,
@@ -29,7 +31,7 @@ export async function resolveEffectiveTierForUser(
   })
   if (!user) return null
 
-  const activeGrant = await getActivePromotionalGrant(userId)
+  const activeGrant = await getActivePromotionalGrant(userId, undefined, client)
 
   return resolveConfiguredEffectiveTier({
     subscriptionTier: user.subscriptionTier,
@@ -212,6 +214,7 @@ export async function checkQuota(
   operation: string,
   options: QuotaCheckOptions = {}
 ): Promise<QuotaStatus> {
+  await assertBelowCostCeiling(userId, operation, options.client)
   const status = await getQuotaStatus(userId, operation, options)
 
   if (!status) {

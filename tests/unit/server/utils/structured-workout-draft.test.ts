@@ -176,4 +176,13 @@ describe('structured workout draft compiler', () => {
       ]
     })
   })
+
+  it('keeps an RPE that is given as a range', () => {
+    const target = { metric: 'rpe' as const, range: { start: 7, end: 8 } }
+    const { steps } = compileWorkoutPlanDraftToStructure({
+      coachInstructions: '',
+      steps: [{ type: 'Active', durationSeconds: 300, target }]
+    })
+    expect(steps[0]).toMatchObject({ primaryTarget: 'rpe', rpe: 7.5 })
+  })
 })

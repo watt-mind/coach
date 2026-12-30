@@ -47,6 +47,26 @@ describe('buildWellnessEventOverlays', () => {
     ])
   })
 
+  it('takes the comment next to a bare severity as the complaint (CW-1650)', () => {
+    const event = (injury: string, comments: string | null) =>
+      buildWellnessEventOverlays({
+        wellnessEntries: [{ id: 'w', date: new Date('2026-02-20'), injury, comments }]
+      })[0]!
+    expect(event('mild', 'stress fracture in my shin')).toMatchObject({
+      description: 'mild: stress fracture in my shin'
+    })
+    expect(event('mild', 'stress fracture in my shin').isHarmless).toBeUndefined()
+    expect(event('a bit slight', 'knee pain, had to stop').isHarmless).toBeUndefined()
+    expect(event('niggle', 'stress fracture in my shin').isHarmless).toBeUndefined()
+    expect(event('slight tightness', 'could not walk after it').isHarmless).toBeUndefined()
+    expect(event('moderate', 'torn calf').description).toBe('moderate: torn calf')
+    for (const comment of ['Slept well, legs feel good', 'No pain today', 'good', 'none'])
+      expect(event('mild', comment).isHarmless, comment).toBe(true)
+    expect(event('mild', null).isHarmless).toBe(true)
+    expect(event('mild', ' ').isHarmless).toBe(true)
+    expect(event('slight tightness', 'Slept well').isHarmless).toBe(true)
+  })
+
   it('does not merge a good day into an injury (CW-1635)', () => {
     const events = buildWellnessEventOverlays({
       wellnessEntries: [

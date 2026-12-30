@@ -2,7 +2,7 @@ import { createGeminiProvider } from '../../utils/gemini-provider'
 import { generateText } from 'ai'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { calculateLlmCost } from '../../utils/ai-config'
+import { describeLlmUsage } from '../../utils/ai-config'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 
 const VALID_AUDIO_TYPES = new Set([
@@ -110,30 +110,12 @@ export default defineEventHandler(async (event) => {
     }
 
     try {
-      const usage = result.usage
-      const promptTokens = usage?.inputTokens || 0
-      const completionTokens = usage?.outputTokens || 0
-      const cachedTokens = usage?.inputTokenDetails?.cacheReadTokens || 0
-      const reasoningTokens = usage?.outputTokenDetails?.reasoningTokens || 0
-
       await prisma.llmUsage.create({
         data: {
           userId,
-          provider: 'gemini',
-          model: modelName,
+          ...describeLlmUsage(modelName, result.usage),
           modelType: 'flash',
           operation: 'chat_transcription',
-          promptTokens,
-          completionTokens,
-          cachedTokens,
-          reasoningTokens,
-          totalTokens: promptTokens + completionTokens,
-          estimatedCost: calculateLlmCost(
-            modelName,
-            promptTokens,
-            completionTokens + reasoningTokens,
-            cachedTokens
-          ),
           durationMs: Date.now() - startedAt,
           retryCount: 0,
           success: true,

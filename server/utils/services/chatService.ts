@@ -5,9 +5,9 @@ import { getUserTimezone } from '../../utils/date'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
 import { buildAthleteContext } from './chatContextService'
 import { getToolsWithContext } from '../../utils/ai-tools'
-import { createGeminiProvider } from '../gemini-provider'
+import { getLlmOperationSettings } from '../ai-operation-settings'
 import { generateCoachAnalysis } from '../../utils/gemini'
-import { calculateLlmCost, MODEL_NAMES } from '../../utils/ai-config'
+import { describeLlmUsage } from '../../utils/ai-config'
 
 export class ChatService {
   async validateRoomAccess(userId: string, roomId: string) {
@@ -155,13 +155,15 @@ export class ChatService {
       contextAiSettings ? Promise.resolve(contextAiSettings) : getUserAiSettings(userId)
     ])
 
-    const google = createGeminiProvider()
-    const modelName = MODEL_NAMES[aiSettings.aiModelPreference as keyof typeof MODEL_NAMES]
+    const modelSettings = await getLlmOperationSettings(
+      userId,
+      'chat',
+      aiSettings.aiModelPreference
+    )
     const tools = getToolsWithContext(userId, timezone, aiSettings, chatRoomId)
 
     return {
-      google,
-      modelName,
+      modelSettings,
       tools,
       systemInstruction,
       userProfile,
@@ -179,19 +181,6 @@ export class ChatService {
     messageId: string
   }) {
     try {
-      const promptTokens = data.usage?.inputTokens || 0
-      const completionTokens = data.usage?.outputTokens || 0
-      const cachedTokens = data.usage?.inputTokenDetails?.cacheReadTokens || 0
-      const reasoningTokens = data.usage?.outputTokenDetails?.reasoningTokens || 0
-      const totalTokens = promptTokens + completionTokens
-
-      const estimatedCost = calculateLlmCost(
-        data.modelName,
-        promptTokens,
-        completionTokens + reasoningTokens,
-        cachedTokens
-      )
-
       const durationMs = (data as any).durationMs || 0
       const error = (data as any).error
       const success = !error
@@ -199,18 +188,11 @@ export class ChatService {
       await prisma.llmUsage.create({
         data: {
           userId: data.userId,
-          provider: 'gemini',
-          model: data.modelName,
+          ...describeLlmUsage(data.modelName, data.usage),
           modelType: data.modelType === 'flash' ? 'flash' : 'pro',
           operation: 'chat',
           entityType: 'ChatMessage',
           entityId: data.messageId,
-          promptTokens,
-          completionTokens,
-          cachedTokens,
-          reasoningTokens,
-          totalTokens,
-          estimatedCost,
           durationMs,
           retryCount: 0,
           success,

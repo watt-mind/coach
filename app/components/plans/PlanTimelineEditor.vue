@@ -160,7 +160,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
-  import { planBlockStarts } from '#shared/plan-block-dates'
+  import { planBlockStarts } from '#shared/plan-week-dates'
   import PlanRemovalModal from '~/components/plans/PlanRemovalModal.vue'
   import { openGeneratedWorkouts } from '~/utils/open-generated-workouts'
 
@@ -244,6 +244,12 @@
     })
   }
 
+  /**
+   * The generated sessions of removed blocks that the athlete was asked about. The server takes no
+   * others from the calendar, for example those generated in another tab since.
+   */
+  const removedGeneratedIds = new Set<string>()
+
   /** The block that waits for a confirmation, as its open sessions leave the calendar on save. */
   const blockToRemove = ref<any | null>(null)
 
@@ -258,6 +264,9 @@
   }
 
   function confirmBlockRemoval() {
+    for (const { id } of openGeneratedWorkouts(blockToRemove.value.weeks, getUserLocalDate())) {
+      removedGeneratedIds.add(id)
+    }
     removeBlock(blockToRemove.value)
     blockToRemove.value = null
   }
@@ -278,15 +287,18 @@
   /** Blocks that wait for a confirmation, as the open sessions of their cut weeks go on save. */
   const blocksToShorten = ref<any[]>([])
 
+  function workoutsOfCutWeeks({ weeks, durationWeeks }: any) {
+    const cutWeeks = (weeks || []).filter((week: any) => week.weekNumber > durationWeeks)
+    return openGeneratedWorkouts(cutWeeks, getUserLocalDate())
+  }
+
   async function requestSave() {
-    blocksToShorten.value = localBlocks.value.filter(({ weeks, durationWeeks }) => {
-      const cutWeeks = (weeks || []).filter((week: any) => week.weekNumber > durationWeeks)
-      return openGeneratedWorkouts(cutWeeks, getUserLocalDate()).length > 0
-    })
+    blocksToShorten.value = localBlocks.value.filter((block) => workoutsOfCutWeeks(block).length)
     if (!blocksToShorten.value.length) await saveChanges()
   }
 
   async function saveChanges() {
+    const cutIds = blocksToShorten.value.flatMap(workoutsOfCutWeeks).map(({ id }) => id)
     blocksToShorten.value = []
     saving.value = true
     try {
@@ -297,7 +309,8 @@
             ...b,
             order: idx + 1
           })),
-          baseBlocks
+          baseBlocks,
+          removedGeneratedIds: [...removedGeneratedIds, ...cutIds]
         }
       })
 

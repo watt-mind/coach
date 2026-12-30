@@ -1,8 +1,9 @@
 import { generateObject } from 'ai'
-import { createGeminiProvider } from '../gemini-provider'
+import { buildNoThinkingOptions, createModelProvider } from '../ai-models'
+import { getSmallJobModelId } from '../ai-operation-settings'
 import type { UserMemoryCategory, UserMemoryScope } from '@prisma/client'
 import { z } from 'zod/v3'
-import { calculateLlmCost } from '../ai-config'
+import { describeLlmUsage, getModelProvider } from '../ai-config'
 import { prisma } from '../db'
 import { LLM_TEXT_LIMIT_HEADROOM, shortenText } from '../llm-text-limits'
 import {
@@ -10,8 +11,6 @@ import {
   isSameMemory,
   type MemoryCandidate
 } from '../services/userMemoryService'
-
-const MEMORY_EXTRACTION_MODEL_ID = 'gemini-flash-lite-latest'
 
 // No upper bounds here: one overlong value would reject the whole extraction. Trimmed below.
 const memoryCandidateSchema = z.object({
@@ -108,7 +107,7 @@ export async function extractMemoryCandidatesFromConversation(input: {
     }
   }
 
-  const google = createGeminiProvider()
+  const modelId = input.modelId || (await getSmallJobModelId(input.userId, 'memory-extract'))
 
   const prompt = `You extract durable conversation memory from multilingual athlete coaching chats.
 
@@ -151,7 +150,8 @@ ${formatConversation(normalizedMessages)}`
 
   try {
     const { object, usage } = await generateObject({
-      model: google(input.modelId || MEMORY_EXTRACTION_MODEL_ID),
+      model: createModelProvider()(modelId),
+      providerOptions: buildNoThinkingOptions(modelId),
       schema: memoryExtractionSchema,
       prompt,
       maxRetries: 1
@@ -194,30 +194,16 @@ ${formatConversation(normalizedMessages)}`
           index === array.findIndex((entry) => isSameMemory(entry, candidate))
       )
 
-    const promptTokens = usage.inputTokens || 0
-    const completionTokens = usage.outputTokens || 0
     await prisma.llmUsage
       .create({
         data: {
           userId: input.userId,
           turnId: input.turnId || null,
-          provider: 'gemini',
-          model: input.modelId || MEMORY_EXTRACTION_MODEL_ID,
+          ...describeLlmUsage(modelId, usage),
           modelType: 'flash',
           operation: input.operation || 'memory-extract',
           entityType: input.entityType || 'ChatMessage',
           entityId: input.entityId || input.roomId || null,
-          promptTokens,
-          completionTokens,
-          cachedTokens: usage.inputTokenDetails?.cacheReadTokens || 0,
-          reasoningTokens: (usage as any).outputTokenDetails?.reasoningTokens || 0,
-          totalTokens: promptTokens + completionTokens,
-          estimatedCost: calculateLlmCost(
-            input.modelId || MEMORY_EXTRACTION_MODEL_ID,
-            promptTokens,
-            completionTokens + ((usage as any).outputTokenDetails?.reasoningTokens || 0),
-            usage.inputTokenDetails?.cacheReadTokens || 0
-          ),
           durationMs: Date.now() - startedAt,
           retryCount: 0,
           success: true,
@@ -246,8 +232,8 @@ ${formatConversation(normalizedMessages)}`
         data: {
           userId: input.userId,
           turnId: input.turnId || null,
-          provider: 'gemini',
-          model: input.modelId || MEMORY_EXTRACTION_MODEL_ID,
+          provider: getModelProvider(modelId),
+          model: modelId,
           modelType: 'flash',
           operation: input.operation || 'memory-extract',
           entityType: input.entityType || 'ChatMessage',

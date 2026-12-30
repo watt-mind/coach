@@ -117,7 +117,7 @@
   "input_remove_attachment": "Bijlage verwijderen",
   "input_start_dictation": "Dicteren starten",
   "input_stop_dictation": "Dicteren stoppen",
-  "input_transcribing": "Gemini transcribeert je spraakbericht...",
+  "input_transcribing": "Je spraakbericht wordt getranscribeerd...",
   "input_transcription_failed": "Transcriptie mislukt",
   "input_transcription_failed_desc": "Kan je spraaknotitie niet transcriberen.",
   "input_upload_failed": "Uploaden mislukt",

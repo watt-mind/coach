@@ -79,7 +79,16 @@ describe('load from power (CW-1396)', () => {
   it.each([
     ['a threshold below the general one that was entered', {}, 277.8],
     ['the general FTP from before a change', { oldValue: 180 }, 43],
-    ['a general FTP that is only known since later', { date: new Date('2100-01-01') }, 43]
+    [
+      'a general FTP that is only known since later',
+      { date: new Date('2100-01-01'), oldValue: 190 },
+      43
+    ],
+    [
+      'a threshold entered before there was a general one (CW-1633)',
+      { date: new Date('2100-01-01') },
+      277.8
+    ]
   ])('measures a run by %s', async (_name, change, tss) => {
     await prisma.metricHistory.create({
       data: {

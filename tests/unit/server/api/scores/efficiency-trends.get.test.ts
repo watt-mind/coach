@@ -43,6 +43,24 @@ describe('GET /api/scores/efficiency-trends', () => {
     expect(filter).toEqual(expect.arrayContaining(types))
     expect(filter).not.toContain(other)
   })
+
+  it('names the kind of sport that was chosen, not the whole sport', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      {
+        id: 'w',
+        date: new Date(),
+        type: 'TrailRun',
+        durationSec: 3600,
+        averageHr: 140,
+        distanceMeters: 9000
+      }
+    ])
+    const handler = (await import('../../../../../server/api/scores/efficiency-trends.get'))
+      .default as any
+    expect(await handler({ sport: 'TrailRun' })).toMatchObject({ sport: 'TrailRun', total: 1 })
+    expect(await handler({ sport: 'all' })).toMatchObject({ sport: 'Run', total: 1 })
+  })
+
   it('extracts decoupling via $queryRaw without loading full rawJson and matches buildEfficiencyTrendData', async () => {
     const d1 = new Date('2026-12-10T08:00:00.000Z')
     const d2 = new Date('2026-12-12T08:00:00.000Z')
@@ -51,6 +69,8 @@ describe('GET /api/scores/efficiency-trends', () => {
       {
         id: 'w1',
         date: d1,
+        type: 'Ride',
+        durationSec: 3600,
         normalizedPower: 220,
         averageWatts: 210,
         averageHr: 145,
@@ -60,6 +80,8 @@ describe('GET /api/scores/efficiency-trends', () => {
       {
         id: 'w2',
         date: d2,
+        type: 'Ride',
+        durationSec: 3600,
         normalizedPower: null,
         averageWatts: 200,
         averageHr: 140,

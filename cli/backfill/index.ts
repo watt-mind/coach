@@ -36,6 +36,7 @@ import backfillFitSportsCommand from './fit-sports'
 import backfillRepeatedUploadsCommand from './repeated-uploads'
 import backfillDoneSessionsCommand from './done-sessions'
 import backfillGarminWorkCommand from './garmin-work'
+import backfillImpossibleValuesCommand from './impossible-values'
 
 const backfill = new Command('backfill')
 
@@ -78,5 +79,6 @@ backfill
   .addCommand(backfillRepeatedUploadsCommand)
   .addCommand(backfillDoneSessionsCommand)
   .addCommand(backfillGarminWorkCommand)
+  .addCommand(backfillImpossibleValuesCommand)
 
 export default backfill

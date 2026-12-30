@@ -1,3 +1,6 @@
+import { describeIntakeLevel } from '../server/utils/nutrition/intake-level'
+import { NUTRITION_SAFETY_RULES } from '../server/utils/coach-safety'
+import { loadDietaryRestrictions } from '../server/utils/nutrition/dietary-restrictions'
 import { knownIntake, LOGGED_FOOD_WHERE } from '../shared/nutrition-intake'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -135,7 +138,12 @@ function buildNutritionSummary(nutritionDays: any[], timezone: string) {
     .join('\n\n')
 }
 
-export function buildAnalysisPrompt(nutritionDays: any[], user: any, timezone: string) {
+export function buildAnalysisPrompt(
+  nutritionDays: any[],
+  user: any,
+  timezone: string,
+  restrictions = ''
+) {
   const dateRange =
     nutritionDays.length > 0
       ? `${formatDateUTC(nutritionDays[nutritionDays.length - 1].date)} - ${formatDateUTC(nutritionDays[0].date)}`
@@ -149,10 +157,10 @@ ${formatAthleteIdentity(user)}
 - FTP: ${user?.ftp || 'Unknown'} watts
 - Weight: ${formatPromptWeight(user?.weight, user?.weightUnits)}
 - Cycling athlete - endurance training focus
-
+${restrictions}
 RECENT NUTRITION DATA (Last ${nutritionDays.length} Days):
 ${buildNutritionSummary(nutritionDays, timezone)}
-
+${describeIntakeLevel(nutritionDays, user?.weight, getUserLocalDate(timezone))}${NUTRITION_SAFETY_RULES}
 ANALYSIS FOCUS:
 1. **Caloric Balance**: Are they meeting their energy needs for training? Undereating or overeating?
 2. **Macronutrient Distribution**: Is the protein/carbs/fat balance appropriate for an endurance athlete?
@@ -300,7 +308,12 @@ export const analyzeLast3NutritionTask = task({
       if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
 
       // Build the analysis prompt
-      const prompt = buildAnalysisPrompt(nutritionDays, user, timezone)
+      const prompt = buildAnalysisPrompt(
+        nutritionDays,
+        user,
+        timezone,
+        await loadDietaryRestrictions(userId)
+      )
 
       logger.log('Generating structured nutrition analysis with Gemini')
 

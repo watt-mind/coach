@@ -76,7 +76,11 @@ const mountCard = (response: any, args: Record<string, any> = {}) =>
     },
     global: {
       stubs: {
-        MiniWorkoutChart: { template: '<div data-test="mini-chart" />' },
+        MiniWorkoutChart: {
+          name: 'MiniWorkoutChart',
+          props: ['workout', 'sportSettings'],
+          template: '<div data-test="mini-chart" />'
+        },
         WorkoutMessagesTimeline: true,
         UBadge: { template: '<span><slot /></span>' },
         UButton: { template: '<button><slot /></button>' },
@@ -113,6 +117,27 @@ describe('ChatPlannedWorkoutCard strength structure detection', () => {
     expect(wrapper.text()).not.toContain('queue down')
     wrapper.unmount()
   })
+  it('gives the small chart the FTP and sport that targets in watts need', async () => {
+    fetchMock.mockResolvedValue({
+      workout: {
+        id: 'ride',
+        title: 'Threshold',
+        type: 'VirtualRide',
+        syncStatus: 'LOCAL_ONLY',
+        structuredWorkout: {
+          steps: [{ type: 'Rest', durationSeconds: 180, power: { value: 115, units: 'w' } }]
+        }
+      },
+      sportSettings: { ftp: 229 }
+    })
+    const wrapper = mountCard({ success: true, workout_id: 'ride' })
+    await flushPromises()
+    const chart = wrapper.findComponent({ name: 'MiniWorkoutChart' })
+    expect(chart.props('sportSettings')).toMatchObject({ ftp: 229 })
+    expect(chart.props('workout')).toMatchObject({ type: 'VirtualRide' })
+    wrapper.unmount()
+  })
+
   it('renders a strength workout with blocks as structured instead of "Waiting for structured workout"', async () => {
     fetchMock.mockResolvedValue({
       workout: {

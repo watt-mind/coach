@@ -23,8 +23,8 @@
   })
 
   const modelOptions = [
-    { label: 'Gemini 2.5 (Thinking Budget)', value: 'flash' },
-    { label: 'Gemini 3.0 (Thinking Level)', value: 'pro' }
+    { label: 'Flash', value: 'flash' },
+    { label: 'Pro', value: 'pro' }
   ]
 
   const MODEL_LIST = [
@@ -34,7 +34,11 @@
       value: 'gemini-3.1-flash-lite',
       family: 'flash'
     },
-    { label: 'Gemini 2.5 Pro (Latest)', value: 'gemini-pro-latest', family: 'flash' }
+    { label: 'Gemini 2.5 Pro (Latest)', value: 'gemini-pro-latest', family: 'flash' },
+    ...['flash', 'pro'].flatMap((family) => [
+      { label: 'GPT-6 Luna (Azure)', value: 'gpt-6-luna', family },
+      { label: 'Gemini Helium', value: 'gemini-helium', family }
+    ])
   ]
 
   const modelsByFamily = computed(() => {
@@ -76,6 +80,11 @@
     { label: 'High', value: 'high' }
   ]
 
+  /** Only the 2.5 models take a token budget. */
+  function usesThinkingBudget(modelId: string) {
+    return modelId === 'gemini-pro-latest'
+  }
+
   function getLevelOptionsForModel(modelId: string) {
     if (modelId?.includes('pro')) {
       return levelOptions.filter((l) => ['low', 'high'].includes(l.value))
@@ -86,6 +95,10 @@
   const allOperations = [
     'chat',
     'chat_ws',
+    'chat_skill_router',
+    'memory-extract',
+    'summarize-chat',
+    'nutrition_photo_estimate',
     'chat_title_generation',
     'athlete_profile_generation',
     'generate_training_block',
@@ -146,6 +159,14 @@
     thinkingLevel: 'inherit',
     maxSteps: undefined as number | undefined
   })
+
+  /** The model that the override in the form ends up with. */
+  const overrideModelId = computed<string>(
+    () =>
+      (overrideState.model !== 'inherit' && overrideState.modelId) ||
+      activeLevel.value?.modelId ||
+      ''
+  )
 
   function openOverrideModal(level: any, override: any = null) {
     activeLevel.value = level
@@ -324,7 +345,7 @@
                     />
                   </UFormField>
 
-                  <UFormField v-if="level.model === 'flash'" label="Thinking Budget">
+                  <UFormField v-if="usesThinkingBudget(level.modelId)" label="Thinking Budget">
                     <div class="space-y-2">
                       <div class="flex items-center justify-between text-xs text-muted">
                         <span>{{ level.thinkingBudget.toLocaleString() }} tokens</span>
@@ -341,7 +362,7 @@
                     </div>
                   </UFormField>
 
-                  <UFormField v-if="level.model === 'pro'" label="Thinking Level">
+                  <UFormField v-else label="Thinking Level">
                     <USelect
                       v-model="level.thinkingLevel"
                       :items="getLevelOptionsForModel(level.modelId)"
@@ -573,13 +594,7 @@
                 </UFormField>
 
                 <div class="grid grid-cols-2 gap-4">
-                  <UFormField
-                    v-if="
-                      overrideState.model === 'flash' ||
-                      (overrideState.model === 'inherit' && activeLevel?.model === 'flash')
-                    "
-                    label="Thinking Budget"
-                  >
+                  <UFormField v-if="usesThinkingBudget(overrideModelId)" label="Thinking Budget">
                     <div class="space-y-3">
                       <USelectMenu
                         v-model="overrideState.thinkingMode"
@@ -605,22 +620,12 @@
                     </div>
                   </UFormField>
 
-                  <UFormField
-                    v-if="
-                      overrideState.model === 'pro' ||
-                      (overrideState.model === 'inherit' && activeLevel?.model === 'pro')
-                    "
-                    label="Thinking Level"
-                  >
+                  <UFormField v-else label="Thinking Level">
                     <USelectMenu
                       v-model="overrideState.thinkingLevel"
                       :items="[
                         { label: 'Inherit', value: 'inherit' },
-                        ...getLevelOptionsForModel(
-                          overrideState.model === 'inherit'
-                            ? activeLevel.modelId
-                            : overrideState.modelId
-                        )
+                        ...getLevelOptionsForModel(overrideModelId)
                       ]"
                       value-key="value"
                     />

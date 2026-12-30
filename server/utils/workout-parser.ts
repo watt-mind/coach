@@ -159,6 +159,15 @@ const RECOVERY_LABELS = ['off', 'recover', 'recovery', 'easy', 'jog', 'float', '
 const RECOVERY_LABEL = new RegExp(String.raw`^(?:${RECOVERY_LABELS.join('|')})(?!\S)`, 'i')
 /** Words behind a rest that are about it and not about the work. */
 const RECOVERY_CUE = new RegExp(String.raw`${RECOVERY_LABEL.source}|^(?:walk|jogg)(?:ing)?\b`, 'i')
+/** What is done in a rest: a target next to one of these is the rest's, on either side of it. */
+const MOVING_WORDS = String.raw`easy|light|slow|gentle|active|jog(?:ging)?|walk(?:ing)?|float|spin(?:ning)?`
+const MOVING_CUE = new RegExp(String.raw`^(?:${MOVING_WORDS})(?![\p{L}\d])`, 'iu')
+const MOVING_CUE_IN_CLAUSE = new RegExp(String.raw`\b(?:${MOVING_WORDS}|swim(?:ming)?)\b`, 'i')
+/** The cue of "jog recovery 200m" and "jog 200m recovery", which ends the text in front of them. */
+const CUE_BEFORE_CLAUSE = new RegExp(
+  String.raw`\s(?:(?:${MOVING_WORDS})\s+)*(?:${MOVING_WORDS})$`,
+  'i'
+)
 /**
  * From 85%, zone 3 or RPE 6 on, a target is that of the work: "4x 8m with 2m recovery easy 95%". A
  * range counts by its first number.
@@ -189,6 +198,8 @@ const LABELLED_TARGET = new RegExp(
   'giu'
 )
 
+const TARGET_AT_END = new RegExp(String.raw`\s+${LABELLED_TARGET.source}$`, 'iu')
+
 /** The targets at the start of a text, as they are written: "ramp 85-95%", "at 95%-105% FTP". */
 const TARGETS_AHEAD = new RegExp(
   String.raw`^(?:[\s,;–-]*(?:(?:\b(?:at|ramp|ftp|lthr|hr|pace)\b|@)\s*)*(?:${TARGET.source})(?:\s*[-–]\s*\d+(?![\d:])\s*%?)?(?:\s*(?:ftp|lthr|hr|pace)\b)?)+`,
@@ -198,10 +209,16 @@ const TARGETS_AHEAD = new RegExp(
 /** The words of a text that are no target with its label, nor a stroke or equipment. */
 const withoutTargets = (text: string) => text.replace(LABELLED_TARGET, '').replace(SWIM_FIELD, '')
 
+const isRpm = (target: string) => /rpm$/i.test(target)
+
+const hasHardTarget = (text: string) => targetsOf(text).some((target) => HARD_TARGET.test(target))
+
 const hasWords = (text: string) => /[^\s,;.)]/.test(text)
 
 /** Stroke and equipment as the editor writes them behind a swim: "[stroke: Kick]". */
 const SWIM_FIELD = /\s*\[(stroke|equipment):\s*([^\]]*)\]/gi
+
+const targetsOf = (text: string) => text.replace(SWIM_FIELD, '').match(TARGET) || []
 
 const cueText = (text: string) =>
   text.replace(/^[\s,;:.()]*(?:(?:\b(?:at|of|for)(?![a-z])|@)\s*)?|[\s,;.)]+$/gi, '')
@@ -291,9 +308,27 @@ const UNREAD_REST = new RegExp(
 export const namesRest = (name: string) =>
   name.search(UNREAD_REST) >= 0 || name.search(REST_PART) >= 0
 
+/**
+ * Whether a line that names a rest has two lengths that would be read as one, because the hard
+ * target stands between them: "8m 2m 95% easy recovery". Amounts such as "15 min" and "3x5m" do
+ * not count: next to a length they are words of the name, also in the text of a stored step.
+ */
+function hidesRest(text: string) {
+  const plain = text
+    .replace(SET_PREFIX, '')
+    .replace(SWIM_FIELD, '')
+    .replace(TARGET, ' | ')
+    .replace(/(\d)\s+([hms])\b/gi, '$1$2')
+    // "1h 30m" is one length
+    .replace(/(\dh)\s+(?=\d+m\b)|(\dm)\s+(?=[0-5]?\ds\b)/gi, '$1$2')
+  const lengths = plain.match(new RegExp(LENGTH.source, 'gi')) || []
+  return lengths.length > 1 && new RegExp(String.raw`\b${REST_WORD}`, 'i').test(plain)
+}
+
 /** Whether a line has more in it than the length of its work, a rest and a send-off. */
 function isUnclearLine(text: string, { steps, work, rest }: StepLine, isSwim: boolean) {
   const [step, pause] = steps
+  if (!rest && hasHardTarget(text) && hidesRest(text)) return true
   if (SET_PREFIX.test(text)) {
     if (step!.durationSeconds && step!.distance) return true
     if (hasUnclearLength(work)) return true
@@ -526,6 +561,9 @@ const hasTargetsOf = (step: ParsedWorkoutStep, other: ParsedWorkoutStep) =>
     (field) => other[field] === undefined || isDeepStrictEqual(step[field], other[field])
   )
 
+const hasTargets = (step: ParsedWorkoutStep) =>
+  Boolean(step.power || step.heartRate || step.pace || step.rpe)
+
 const isSwimType = (workoutType?: string | null) =>
   String(workoutType || '')
     .toLowerCase()
@@ -720,9 +758,10 @@ export const WorkoutParser = {
     let rest: ParsedWorkoutStep | undefined
     let restText: string | undefined
     for (const match of work.matchAll(REST_PART)) {
-      const { start, length, cues, isInBrackets, ...clause } = restClause(work, match)
-      const before = work.slice(0, start).trim()
-      const first = read(before)
+      const { start: clauseStart, length, cues, isInBrackets, ...clause } = restClause(work, match)
+      let start = clauseStart
+      let before = work.slice(0, start).trim()
+      let first = read(before)
       const words = work.slice(match.index + match[0].length)
       // "4x 5m recovery jog" repeats the jog itself, where nothing else has a length.
       const isNamedRecovery =
@@ -746,14 +785,27 @@ export const WorkoutParser = {
           own = own.slice(0, cueEnd)
         }
       }
-      const hasTarget = Boolean(first.power || first.heartRate || first.pace || first.rpe)
-      const targetsOf = (part: string) => part.replace(SWIM_FIELD, '').match(TARGET) || []
-      const isRpm = (target: string) => /rpm$/i.test(target)
+      // "8m easy 95% recovery 2m": the cue is the recovery's, also in front of a hard target.
+      const hardEnd = hasHardTarget(before) ? (before.match(TARGET_AT_END)?.[0] ?? '') : ''
+      const leading =
+        /^\s*(?!and|with|w\b)[\w]/i.test(match[0]) && /recover/i.test(match[0])
+          ? before.slice(0, before.length - hardEnd.length).match(CUE_BEFORE_CLAUSE)
+          : null
+      if (leading && (hardEnd || hasHardTarget(before) || targetsOf(own).length)) {
+        const withoutCue = before.slice(0, leading.index) + hardEnd
+        if (hasLength(read(withoutCue))) {
+          before = withoutCue
+          first = read(before)
+          start = work.lastIndexOf(leading[0].trim(), start)
+          cues.push(leading[0].trim())
+        }
+      }
       const steady = targetsOf(own).filter((target) => !isRpm(target))
+      let keepsCue = false
       if (
         before &&
         !isInBrackets &&
-        !hasTarget &&
+        !hasTargets(first) &&
         !/^\s*\(/.test(own) &&
         steady.length &&
         steady.every((target) => HARD_TARGET.test(target))
@@ -767,15 +819,21 @@ export const WorkoutParser = {
         const target = hard.replace(/^[\s,;]*(?:(?:at\b|@)\s*)?/i, '')
         other = `${target} ${tail.slice(trail.length).replace(/^[\s,;]+/, '')} ${other}`
         own = `${lead}${trail}`
+        keepsCue = Boolean(own.trim())
       }
       const cue = cueText(own)
       const targets = targetsOf(own)
       const ownsTarget = targets.some((target) => !isRpm(target))
       const isOwn =
         isInBrackets ||
+        keepsCue ||
         RECOVERY_CUE.test(cue) ||
+        (targets.length > 0 &&
+          (hasTargets(first) || !hasHardTarget(own)) &&
+          (cues.some((words) => MOVING_CUE_IN_CLAUSE.test(words)) ||
+            MOVING_CUE.test(cueText(withoutTargets(own))))) ||
         (ownsTarget && first.type !== 'Rest' && read(`1m ${cue}`).type === 'Rest') ||
-        (hasTarget &&
+        (hasTargets(first) &&
           !/^\s*\(/.test(own) &&
           (ownsTarget || (!isSwim && (!targets.length || Boolean(first.cadence)))))
       if (!isOwn) {
@@ -785,7 +843,9 @@ export const WorkoutParser = {
 
       const workText = [before, other.replace(/^[\s)]+/, '')].join(' ').trim()
       const workStep = read(workText)
-      const restCue = [...cues, ...(own ? [cue] : [])].filter(Boolean).join(' ')
+      const restCue = [...cues, ...(own ? [cue.replace(/(?:\bat|@)\s+(?=\d)/gi, '')] : [])]
+        .filter(Boolean)
+        .join(' ')
       const pause = this.parseStepLine(
         `${length.includes(':') ? `${clockSeconds(length)}s` : length} ${restCue}`.trim(),
         'Rest',

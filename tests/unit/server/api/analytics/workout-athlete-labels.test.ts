@@ -10,11 +10,16 @@ const mocks = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.statusMessage), err))
-  return { findMany: vi.fn(), single: vi.fn(), streams: vi.fn() }
+  return {
+    user: { id: 'coach', distanceUnits: 'Kilometers' },
+    findMany: vi.fn(),
+    single: vi.fn(),
+    streams: vi.fn()
+  }
 })
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
-  requireAuth: vi.fn(async () => ({ id: 'coach' }))
+  requireAuth: vi.fn(async () => mocks.user)
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: { workout: { findMany: mocks.findMany } }
@@ -25,10 +30,7 @@ vi.mock('../../../../../server/utils/analyticsScope', () => ({
   getAccessibleWorkout: mocks.single
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  workoutStreamRepository: { findManyByWorkoutIds: mocks.streams },
-  attachStreamsToWorkouts: vi.fn(async (workouts: any[]) =>
-    workouts.map((workout) => ({ ...workout, streams: { lapSplits: [{ avgPower: 200 }] } }))
-  ),
+  workoutStreamRepository: { findSeriesByWorkoutIds: mocks.streams },
   attachStreamToWorkout: vi.fn(async (workout: any) => ({
     ...workout,
     streams: { time: [0, 1], watts: [100, 200], lapSplits: [{ avgPower: 200 }] }
@@ -112,20 +114,72 @@ describe('compared streams limits', () => {
   })
 
   it.each([
-    [{ field: 'watts' }, { fields: ['extrasMeta'] }],
-    [{ field: 'cadence' }, { fields: ['cadence'] }],
-    [{ field: 'heartrate' }, { baselineOnly: true }],
-    [{ field: 'grade', alignment: 'distance' }, { fields: ['distance', 'grade'] }]
+    [{ field: 'watts' }, ['time', 'watts', 'extrasMeta']],
+    [{ field: 'cadence' }, ['time', 'cadence']],
+    [{ field: 'heartrate' }, ['time', 'heartrate']],
+    [{ field: 'grade', alignment: 'distance' }, ['time', 'grade', 'distance']]
   ])('reads only the series %o needs', async (options, expected) => {
     await (comparisonStreams as any)(
       comparison({ mode: 'stream', workoutIds: ['a', 'b'], ...options })
     )
 
-    expect(mocks.streams).toHaveBeenCalledWith(['a', 'b'], expected)
+    expect(mocks.streams).toHaveBeenCalledWith(['a', 'b'], expected, { numericJson: true })
   })
 })
 
 describe('what the comparison reads', () => {
+  it.each([
+    ['avgPower', ['lapSplits', 'time', 'watts', 'extrasMeta']],
+    ['avgHr', ['lapSplits', 'time', 'heartrate']],
+    ['duration', ['lapSplits']],
+    ['distance', ['lapSplits']]
+  ] as const)('reads just the lap inputs for %s', async (field, fields) => {
+    await (comparisonIntervals as any)(
+      comparison({ mode: 'interval', field, workoutIds: ['a', 'b'] })
+    )
+    expect(mocks.streams).toHaveBeenCalledWith(['a', 'b'], fields, { numericJson: true })
+  })
+
+  it('cuts mile splits from the original distance and clock', async () => {
+    mocks.user.distanceUnits = 'Miles'
+    try {
+      await (comparisonIntervals as any)(
+        comparison({ mode: 'interval', field: 'duration', workoutIds: ['a', 'b'] })
+      )
+      expect(mocks.streams).toHaveBeenCalledWith(['a', 'b'], ['lapSplits', 'time', 'distance'], {
+        numericJson: true
+      })
+    } finally {
+      mocks.user.distanceUnits = 'Kilometers'
+    }
+  })
+
+  it.each(['stream', 'interval'])(
+    'reduces %s recordings in batches in selection order',
+    async (mode) => {
+      const workoutIds = ids(24)
+      mocks.findMany.mockResolvedValue(
+        workoutIds.map((id) => ({ ...workout, id, title: id })).reverse()
+      )
+      mocks.streams.mockImplementation(
+        async (batch: string[]) =>
+          new Map(
+            batch.map((id) => [
+              id,
+              { time: [0, 1], watts: [100, 200], lapSplits: [{ avgPower: 150 }] }
+            ])
+          )
+      )
+      const handler = mode === 'stream' ? comparisonStreams : comparisonIntervals
+      const result = await (handler as any)(comparison({ mode, workoutIds }))
+      expect(mocks.streams.mock.calls.length).toBeGreaterThan(1)
+      expect(mocks.streams.mock.calls.flatMap(([batch]) => batch)).toEqual(workoutIds)
+      expect(result.datasets.map((row: { label: string }) => row.label.split(' · ')[1])).toEqual(
+        workoutIds
+      )
+    }
+  )
+
   it('selects the recording source for Find Similar', async () => {
     await (comparisonWorkouts as any)({ body: { workoutIds: ['a', 'b'] } })
     expect(mocks.findMany.mock.calls[0]![0].select.source).toBe(true)

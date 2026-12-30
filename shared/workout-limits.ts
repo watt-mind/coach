@@ -31,3 +31,26 @@ export function isPossibleSpeed(
   const kmh = (Number(distanceMeters) / Number(durationSec)) * 3.6
   return kmh <= MAX_AVERAGE_KMH[normalizeWorkoutSport(type)]
 }
+
+/**
+ * Climbing in metres per hour that no recording reaches. Skiers and riders can take a lift. Short activities can start with a jump of the barometer, so the first 500 m are free.
+ */
+const MAX_CLIMB_PER_HOUR = {
+  ride: 5000,
+  run: 3000,
+  swim: 5000,
+  strength: 5000,
+  other: 5000
+} as const
+
+/** Whether an imported climb fits the time. Without a time only the general limit counts. */
+export function isPossibleClimb(
+  type: string | null | undefined,
+  elevationGain: number,
+  durationSec: number | null | undefined
+) {
+  if (!isWithinWorkoutLimit('elevationGain', elevationGain)) return false
+  if (!(Number(durationSec) > 0)) return true
+  const perHour = MAX_CLIMB_PER_HOUR[normalizeWorkoutSport(type)]
+  return elevationGain <= Math.max(500, (Number(durationSec) / 3600) * perHour)
+}

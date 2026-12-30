@@ -146,14 +146,22 @@ describe('PATCH block resize', () => {
     const plan = {
       startDate: new Date('2027-01-04'),
       targetDate: race,
-      blocks: [{ durationWeeks: 1 }, { durationWeeks: 2 }],
+      blocks: [
+        { startDate: new Date('2027-01-04'), durationWeeks: 1, weeks: [] },
+        {
+          startDate: new Date('2027-01-11'),
+          durationWeeks: 2,
+          // One free week between the two
+          weeks: [{ endDate: new Date('2027-01-17') }, { endDate: new Date('2027-01-31') }]
+        }
+      ],
       goal: { targetDate: null, eventDate: null, events: [] as any[] }
     }
     tx.trainingPlan.findFirst.mockResolvedValueOnce(plan)
     await resize()
     expect(tx.trainingPlan.update).toHaveBeenCalledExactlyOnceWith({
       where: { id: 'plan-a' },
-      data: { targetDate: new Date('2027-01-25') }
+      data: { targetDate: new Date('2027-02-01') }
     })
 
     tx.trainingPlan.update.mockClear()

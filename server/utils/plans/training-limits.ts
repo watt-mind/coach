@@ -1,5 +1,5 @@
 import { sportFamily } from '../../../shared/sport-family'
-import { getEffectiveTss, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import { averagedDays, getEffectiveTss, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { prisma } from '../db'
 import type { WeekVolumeTarget } from './block-volume'
 import { sessionLoad } from './session-load'
@@ -73,8 +73,7 @@ export async function loadRecentTraining(
   if (!workouts.some(({ date }) => date.getTime() > knownFrom)) return null
 
   // Someone who has just connected their watch has fewer weeks to average over.
-  const knownDays = first ? (now.getTime() - first.date.getTime()) / DAY_MS : AVERAGE_DAYS
-  const weeks = Math.min(AVERAGE_DAYS, Math.max(7, knownDays)) / 7
+  const weeks = averagedDays(first?.date, now, AVERAGE_DAYS) / 7
   const averageFrom = now.getTime() - AVERAGE_DAYS * DAY_MS
   const longestRunFrom = now.getTime() - LONGEST_RUN_DAYS * DAY_MS
   let minutes = 0

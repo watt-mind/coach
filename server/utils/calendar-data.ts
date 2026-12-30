@@ -755,6 +755,7 @@ export async function getCalendarDataForUser(
       gearId: w.gearId,
       hasStreams: workoutsWithStreams.has(w.id),
       plannedWorkoutId: w.plannedWorkoutId,
+      fuelingStrategy: linkedPlan?.fuelingStrategy,
       sharesPlan: (linkedPlan?.completedWorkouts?.length ?? 0) > 1,
       linkedPlannedWorkout: linkedPlan
         ? {
@@ -815,6 +816,7 @@ export async function getCalendarDataForUser(
       distance: p.distanceMeters,
       tss: p.tss,
       intensity: p.workIntensity,
+      fuelingStrategy: p.fuelingStrategy,
       plannedDuration: p.durationSec,
       plannedDistance: p.distanceMeters,
       plannedTss: p.tss,
