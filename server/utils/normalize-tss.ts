@@ -80,6 +80,34 @@ async function calculateHRSSFromHRStream(
 /** Closer than to ignore the heart rate of an athlete whose maximum is unknown. */
 const TYPICAL_MAX_HR = 190
 
+/** Peaks above this are more likely a sensor that counted wrong. */
+const HIGHEST_CREDIBLE_HR = 210
+const MIN_WORKOUTS_WITH_PEAK = 20
+
+/**
+ * The maximum heart rate of an athlete who entered none: what their recent workouts reach
+ * repeatedly, or else the typical one. The two highest peaks never count, as they can be errors.
+ */
+async function assumedMaxHr(userId: string, before: Date): Promise<number> {
+  const since = new Date(before)
+  since.setUTCFullYear(since.getUTCFullYear() - 2)
+  const where: Prisma.WorkoutWhereInput = {
+    userId,
+    isDuplicate: false,
+    date: { gte: since, lte: before },
+    maxHr: { gte: 100, lte: HIGHEST_CREDIBLE_HR }
+  }
+  const count = await prisma.workout.count({ where })
+  if (count < MIN_WORKOUTS_WITH_PEAK) return TYPICAL_MAX_HR
+  const repeated = await prisma.workout.findFirst({
+    where,
+    orderBy: { maxHr: 'desc' },
+    skip: Math.max(2, Math.floor(count * 0.02)),
+    select: { maxHr: true }
+  })
+  return Math.max(TYPICAL_MAX_HR, repeated?.maxHr ?? 0)
+}
+
 /**
  * Estimate TSS from duration and average heart rate
  * Less accurate but better than nothing
@@ -87,14 +115,14 @@ const TYPICAL_MAX_HR = 190
 function estimateTSSFromDuration(
   durationSeconds: number,
   avgHR: number | null,
-  maxHR: number | null,
+  maxHR: number,
   type: string | null
 ): number {
   const durationHours = durationSeconds / 3600
 
   // If we have HR data, use a squared intensity model (TSS ~ IF^2)
   if (avgHR) {
-    const intensity = avgHR / (maxHR || TYPICAL_MAX_HR)
+    const intensity = avgHR / maxHR
 
     let estimatedIF = intensity
 
@@ -504,7 +532,7 @@ async function deriveTSS(
     const estimatedTSS = estimateTSSFromDuration(
       workout.durationSec,
       averageHr,
-      maxHr,
+      maxHr ?? (averageHr ? await assumedMaxHr(userId, workout.date) : TYPICAL_MAX_HR),
       workout.type
     )
 
