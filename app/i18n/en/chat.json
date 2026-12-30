@@ -117,7 +117,7 @@
   "input_remove_attachment": "Remove attachment",
   "input_start_dictation": "Start dictation",
   "input_stop_dictation": "Stop dictation",
-  "input_transcribing": "Gemini is transcribing your voice note...",
+  "input_transcribing": "Transcribing your voice note...",
   "input_transcription_failed": "Transcription failed",
   "input_transcription_failed_desc": "Could not transcribe your voice note.",
   "input_upload_failed": "Upload failed",

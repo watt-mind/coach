@@ -150,6 +150,7 @@ export async function requireAuth(
     event.context.user = grant.user
     event.context.authType = 'oauth'
     event.context.oauthAppId = grant.appId
+    event.context.isOfficialApp = grant.isOfficialApp
     event.context.oauthScopes = grant.scopes
 
     return grant.user

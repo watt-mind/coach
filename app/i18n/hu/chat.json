@@ -117,7 +117,7 @@
   "input_remove_attachment": "Melléklet eltávolítása",
   "input_start_dictation": "Diktálás indítása",
   "input_stop_dictation": "Diktálás leállítása",
-  "input_transcribing": "A Gemini átírja a hangjegyzetedet...",
+  "input_transcribing": "A hangjegyzeted átírása folyamatban...",
   "input_transcription_failed": "Az átírás sikertelen",
   "input_transcription_failed_desc": "Nem sikerült átírni a hangjegyzeted.",
   "input_upload_failed": "A feltöltés sikertelen",

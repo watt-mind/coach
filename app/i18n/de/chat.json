@@ -117,7 +117,7 @@
   "input_remove_attachment": "Anhang entfernen",
   "input_start_dictation": "Diktat starten",
   "input_stop_dictation": "Diktat beenden",
-  "input_transcribing": "Gemini transkribiert deine Sprachnachricht...",
+  "input_transcribing": "Deine Sprachnachricht wird transkribiert...",
   "input_transcription_failed": "Transkription fehlgeschlagen",
   "input_transcription_failed_desc": "Deine Sprachnotiz konnte nicht transkribiert werden.",
   "input_upload_failed": "Upload fehlgeschlagen",

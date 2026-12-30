@@ -101,7 +101,7 @@ export default defineWebSocketHandler({
           return
         }
 
-        await handleChatMessage(peer, ctx.userId, roomId, content, replyMessage)
+        await handleChatMessage(peer, ctx.userId, roomId, content, replyMessage, ctx)
       }
     } catch (error) {
       console.error('WebSocket message error:', error)
@@ -193,7 +193,8 @@ async function handleChatMessage(
   userId: string,
   roomId: string,
   content: string,
-  replyMessage?: any
+  replyMessage?: any,
+  actor?: Pick<PeerContext, 'actorId' | 'isCoaching'>
 ) {
   try {
     await checkQuota(userId, 'chat_ws', { reserved: await countOpenChatTurns(userId) })
@@ -239,7 +240,11 @@ async function handleChatMessage(
           messages: await chatTurnService.buildStableRequestMessages(roomId, userMessage.id, 25),
           replyMessage,
           lastMessageId: userMessage.id,
-          content
+          content,
+          coachingContext: {
+            actorUserId: actor?.actorId || userId,
+            isCoaching: Boolean(actor?.isCoaching)
+          }
         }
       })
 
