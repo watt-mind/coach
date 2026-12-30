@@ -27,8 +27,9 @@ vi.mock('../../../../server/utils/telegram', () => ({
 vi.mock('../../../../server/utils/services/chatService', () => ({
   chatService: {
     prepareAI: vi.fn(async () => ({
-      google: () => ({}),
-      modelName: 'flash',
+      languageModel: {},
+      modelSettings: { model: 'flash', modelId: 'gemini-3.1-flash-lite' },
+      modelName: 'gemini-3.1-flash-lite',
       tools: {},
       systemInstruction: ''
     })),

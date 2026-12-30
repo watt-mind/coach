@@ -18,7 +18,9 @@ import {
 } from './chat/history'
 import { addDraftNotes, addMessageDates } from './chat/history-notes'
 import { classifyChatSkills, expandSkillSelectionForRequest } from './chat/skills'
-import { buildTurnExecutionSkillConfig } from './chat/turn-executor'
+import { buildTurnExecutionSkillConfig, getChatProviderOptions } from './chat/turn-executor'
+import { createModelProvider } from './ai-models'
+import { withModelForFiles } from './gemini-fallback'
 import { signChatMessages } from './chat-files'
 import { transformHistoryToCoreMessages } from './ai-history'
 import { normalizeCoreMessagesForGemini } from './chat/core-message-normalizer'
@@ -397,8 +399,7 @@ async function answerMessage(
       })
     ])
     const {
-      google,
-      modelName,
+      modelSettings: chatSettings,
       tools: preparedTools,
       systemInstruction: athleteInstruction,
       aiSettings
@@ -456,12 +457,16 @@ async function answerMessage(
       )
     )
     const normalizedMessages = normalizeCoreMessagesForGemini(coreMessages)
+    const modelSettings = withModelForFiles(chatSettings, coreMessages)
+    const modelName = modelSettings.modelId
+    const languageModel = createModelProvider()(modelName)
 
     // Generate Response
     let result
     try {
       result = await generateText({
-        model: google(modelName),
+        model: languageModel,
+        providerOptions: getChatProviderOptions(modelSettings),
         instructions: systemInstruction,
         messages: normalizedMessages as any,
         tools: tools as any,
@@ -510,7 +515,8 @@ async function answerMessage(
       responseText = [responseText, notice].filter(Boolean).join('\n\n')
     } else if (!responseText && toolCallsUsed.length > 0) {
       const continuation = await generateText({
-        model: google(modelName),
+        model: languageModel,
+        providerOptions: getChatProviderOptions(modelSettings),
         instructions: `${systemInstruction}\n\nAnswer the user's latest message using the completed tool results above. Return a concise, user-facing answer in the user's language. Do not call tools.`,
         messages: [...(normalizedMessages as any[]), ...(result.responseMessages as any[])]
       })

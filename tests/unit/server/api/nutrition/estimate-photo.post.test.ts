@@ -16,10 +16,14 @@ vi.stubGlobal('readBody', async () => body)
 
 vi.mock('ai', () => ({ generateObject: vi.fn() }))
 vi.mock('@ai-sdk/google', () => ({ createGoogle: () => () => 'model' }))
+vi.mock('../../../../../server/utils/ai-models', () => ({
+  buildNoThinkingOptions: () => ({}),
+  createModelProvider: () => (modelId: string) => modelId
+}))
 vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
-vi.mock('../../../../../server/utils/ai-config', () => ({
-  MODEL_NAMES: { flash: 'gemini-3.1-flash-lite' }
+vi.mock('../../../../../server/utils/ai-operation-settings', () => ({
+  getSmallJobModelId: async () => 'gpt-6-luna'
 }))
 vi.mock('../../../../../server/utils/nutrition/settings', () => ({
   getUserNutritionSettings: vi.fn()
@@ -56,6 +60,19 @@ describe('POST /api/nutrition/estimate-photo', () => {
 
     expect(result.success).toBe(true)
     expect(result.estimate.name).toBe('Porridge')
+  })
+
+  it('reads an iPhone photo on Gemini, also when the app calls it a JPEG', async () => {
+    const heic = Buffer.concat([
+      Buffer.from([0, 0, 0, 24]),
+      Buffer.from('ftypheic\0\0\0\0mif1heic')
+    ]).toString('base64')
+    await post({ imageBase64: heic })
+    await post({ imageBase64: IMAGE })
+
+    const calls = vi.mocked(generateObject).mock.calls as any[]
+    expect(calls.map(([call]) => call.model)).toEqual(['gemini-3.1-flash-lite', 'gpt-6-luna'])
+    expect(calls[0][0].messages[0].content[1].mediaType).toBe('image/heic')
   })
 
   it('tells the model about the athlete dietary constraints', async () => {

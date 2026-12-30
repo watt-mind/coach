@@ -1,5 +1,6 @@
 import { generateObject } from 'ai'
-import { createGeminiProvider } from '../gemini-provider'
+import { buildNoThinkingOptions, createModelProvider } from '../ai-models'
+import { getSmallJobModelId } from '../ai-operation-settings'
 import type { UserMemoryCategory, UserMemoryScope } from '@prisma/client'
 import { z } from 'zod/v3'
 import { describeLlmUsage, getModelProvider } from '../ai-config'
@@ -10,8 +11,6 @@ import {
   isSameMemory,
   type MemoryCandidate
 } from '../services/userMemoryService'
-
-const MEMORY_EXTRACTION_MODEL_ID = 'gemini-flash-lite-latest'
 
 // No upper bounds here: one overlong value would reject the whole extraction. Trimmed below.
 const memoryCandidateSchema = z.object({
@@ -108,7 +107,7 @@ export async function extractMemoryCandidatesFromConversation(input: {
     }
   }
 
-  const google = createGeminiProvider()
+  const modelId = input.modelId || (await getSmallJobModelId(input.userId, 'memory-extract'))
 
   const prompt = `You extract durable conversation memory from multilingual athlete coaching chats.
 
@@ -151,7 +150,8 @@ ${formatConversation(normalizedMessages)}`
 
   try {
     const { object, usage } = await generateObject({
-      model: google(input.modelId || MEMORY_EXTRACTION_MODEL_ID),
+      model: createModelProvider()(modelId),
+      providerOptions: buildNoThinkingOptions(modelId),
       schema: memoryExtractionSchema,
       prompt,
       maxRetries: 1
@@ -199,7 +199,7 @@ ${formatConversation(normalizedMessages)}`
         data: {
           userId: input.userId,
           turnId: input.turnId || null,
-          ...describeLlmUsage(input.modelId || MEMORY_EXTRACTION_MODEL_ID, usage),
+          ...describeLlmUsage(modelId, usage),
           modelType: 'flash',
           operation: input.operation || 'memory-extract',
           entityType: input.entityType || 'ChatMessage',
@@ -232,8 +232,8 @@ ${formatConversation(normalizedMessages)}`
         data: {
           userId: input.userId,
           turnId: input.turnId || null,
-          provider: getModelProvider(input.modelId || MEMORY_EXTRACTION_MODEL_ID),
-          model: input.modelId || MEMORY_EXTRACTION_MODEL_ID,
+          provider: getModelProvider(modelId),
+          model: modelId,
           modelType: 'flash',
           operation: input.operation || 'memory-extract',
           entityType: input.entityType || 'ChatMessage',

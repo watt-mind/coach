@@ -3,7 +3,9 @@ import { prisma } from '../server/utils/db'
 import { formatUserDate, getUserTimezone } from '../server/utils/date'
 import { getToolResultError } from '../server/utils/chat/tool-execution'
 import { shortenText } from '../server/utils/llm-text-limits'
-import { assertGeminiText, createGeminiProvider } from '../server/utils/gemini-provider'
+import { assertGeminiText } from '../server/utils/gemini-provider'
+import { buildNoThinkingOptions, createModelProvider } from '../server/utils/ai-models'
+import { getSmallJobModelId } from '../server/utils/ai-operation-settings'
 import { generateText } from 'ai'
 import { describeLlmUsage } from '../server/utils/ai-config'
 import { ACTIVE_CHAT_TURN_STATUSES } from '../server/utils/chat/turns'
@@ -198,7 +200,9 @@ export const summarizeChatTask = task({
       .filter((message) => message.content.length > 0)
 
     // 3. Call AI to summarize, rename, and extract memories in parallel
-    const google = createGeminiProvider()
+    const modelId = await getSmallJobModelId(userId, 'summarize-chat')
+    const model = createModelProvider()(modelId)
+    const providerOptions = buildNoThinkingOptions(modelId)
     const LLM_CALL_TIMEOUT_MS = 60_000
 
     const existingSummary = metadata.historySummary || ''
@@ -220,7 +224,8 @@ export const summarizeChatTask = task({
             usage: summaryUsage,
             finishReason
           } = await generateText({
-            model: google('gemini-flash-lite-latest'),
+            model,
+            providerOptions,
             instructions: `You are an expert at condensing training conversations. 
         Summarize the chat between an athlete and their AI coach.
         Each line starts with the athlete's local date and time. Write dates instead of words such as "today" or "tomorrow".
@@ -237,7 +242,7 @@ export const summarizeChatTask = task({
           await prisma.llmUsage.create({
             data: {
               userId,
-              ...describeLlmUsage('gemini-flash-lite-latest', summaryUsage),
+              ...describeLlmUsage(modelId, summaryUsage),
               operation: 'summarize-chat',
               entityType: 'ChatRoom',
               entityId: roomId,
@@ -253,7 +258,8 @@ export const summarizeChatTask = task({
       ? (async () => {
           logger.info(`Generating title for room ${roomId}`)
           const { text: title, usage: titleUsage } = await generateText({
-            model: google('gemini-flash-lite-latest'),
+            model,
+            providerOptions,
             instructions:
               'Generate a 2-4 word catchy title for this conversation based on the user prompt. No quotes, just the title.',
             prompt: titleContext,
@@ -265,7 +271,7 @@ export const summarizeChatTask = task({
           await prisma.llmUsage.create({
             data: {
               userId,
-              ...describeLlmUsage('gemini-flash-lite-latest', titleUsage),
+              ...describeLlmUsage(modelId, titleUsage),
               operation: 'rename-chat',
               entityType: 'ChatRoom',
               entityId: roomId,

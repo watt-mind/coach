@@ -5,9 +5,9 @@ import { getUserTimezone } from '../../utils/date'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
 import { buildAthleteContext } from './chatContextService'
 import { getToolsWithContext } from '../../utils/ai-tools'
-import { createGeminiProvider } from '../gemini-provider'
+import { getLlmOperationSettings } from '../ai-operation-settings'
 import { generateCoachAnalysis } from '../../utils/gemini'
-import { describeLlmUsage, MODEL_NAMES } from '../../utils/ai-config'
+import { describeLlmUsage } from '../../utils/ai-config'
 
 export class ChatService {
   async validateRoomAccess(userId: string, roomId: string) {
@@ -155,13 +155,15 @@ export class ChatService {
       contextAiSettings ? Promise.resolve(contextAiSettings) : getUserAiSettings(userId)
     ])
 
-    const google = createGeminiProvider()
-    const modelName = MODEL_NAMES[aiSettings.aiModelPreference as keyof typeof MODEL_NAMES]
+    const modelSettings = await getLlmOperationSettings(
+      userId,
+      'chat',
+      aiSettings.aiModelPreference
+    )
     const tools = getToolsWithContext(userId, timezone, aiSettings, chatRoomId)
 
     return {
-      google,
-      modelName,
+      modelSettings,
       tools,
       systemInstruction,
       userProfile,

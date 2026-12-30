@@ -2,7 +2,10 @@ import { assertQuotaAllowed } from '../../utils/quotas/http'
 import { AI_FEATURE_QUOTA_MESSAGE } from '../../utils/quotas/messages'
 import { z } from 'zod/v3'
 import { generateObject, type LanguageModelUsage } from 'ai'
-import { createGeminiProvider } from '../../utils/gemini-provider'
+import { buildNoThinkingOptions, createModelProvider } from '../../utils/ai-models'
+import { getSmallJobModelId } from '../../utils/ai-operation-settings'
+import { canGptReadFile } from '../../utils/gemini-fallback'
+import { detectUploadMediaType } from '../../utils/upload-media-type'
 import { requireAuth } from '../../utils/auth-guard'
 
 import { describeLlmUsage, MODEL_NAMES } from '../../utils/ai-config'
@@ -17,7 +20,7 @@ function toStringArray(value: unknown): string[] {
     .filter(Boolean)
 }
 
-const google = createGeminiProvider()
+const languageModel = createModelProvider()
 
 /**
  * Roughly 8 MB of image once base64 is decoded. The payload is forwarded to a paid vision model, so
@@ -145,9 +148,15 @@ export default defineEventHandler(async (event) => {
       promptText += `\n\nDietary constraints (allergies, intolerances, dietary profile): ${constraints.join(', ')}. Never suggest a food that conflicts with these. Describing what is already in the photo is fine; recommending more of it is not.`
     }
 
-    const modelId = MODEL_NAMES.flash
+    const photo = Buffer.from(base64Data, 'base64')
+    // Apps can leave the type out or send a wrong one.
+    const mediaType = detectUploadMediaType(photo)?.mediaType ?? mimeType
+    const modelId = canGptReadFile(mediaType)
+      ? await getSmallJobModelId(user.id, 'nutrition_photo_estimate')
+      : MODEL_NAMES.flash
     const result = await generateObject({
-      model: google(modelId),
+      model: languageModel(modelId),
+      providerOptions: buildNoThinkingOptions(modelId),
       schema: nutritionEstimateSchema,
       messages: [
         {
@@ -159,8 +168,8 @@ export default defineEventHandler(async (event) => {
             },
             {
               type: 'file',
-              data: Buffer.from(base64Data, 'base64'),
-              mediaType: mimeType
+              data: photo,
+              mediaType
             }
           ]
         }
