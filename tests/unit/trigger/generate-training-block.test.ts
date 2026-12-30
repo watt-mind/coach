@@ -1236,7 +1236,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     it('puts recovery first in the coming week only (CW-1635)', async () => {
       vi.mocked(loadRecoveryState).mockResolvedValueOnce({
         events: [],
-        need: { reason: 'a recent illness', share: 0.6 }
+        need: { reason: 'a recent illness', share: 0.6, isRestFine: true }
       } as any)
       mocks.prisma.workout.findMany.mockReset().mockResolvedValue(
         [2, 9, 16, 23].map((days) => ({
@@ -1261,7 +1261,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     it('takes an empty week for an answer while the athlete is ill (CW-1635)', async () => {
       vi.mocked(loadRecoveryState).mockResolvedValueOnce({
         events: [],
-        need: { reason: 'a recent illness', share: 0.6 }
+        need: { reason: 'a recent illness', share: 0.6, isRestFine: true }
       } as any)
       storedWeeks()
       mocks.generate.mockResolvedValue({
