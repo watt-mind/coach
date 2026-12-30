@@ -28,7 +28,9 @@ describe('deniesInjury (CW-1650)', () => {
       | no pain or discomfort | no injuries, just tired | No injuries this week | no acute injury
       | No physical issues | no big issues | None atm | none that I know of | none, thanks | no injury at present | Injury: none | nothing at all
       | kein ernsthaftes Problem | rien de particulier | ничего не болит | none right now
-      | 怪我はありません | 問題なし | 没有不适 | 暂无 | 没有。`)
+      | 怪我はありません | 問題なし | 没有不适 | 暂无 | 没有。
+      | Aucune blessure en ce moment | ninguna lesión actualmente | ninguna lesión en este momento
+      | nessun problema fisico | No injuries, legs heavy | no injury, feeling strong`)
   )('"%s"', (note) => expect(deniesInjury(note)).toBe(true))
 
   it.each(
@@ -38,6 +40,7 @@ describe('deniesInjury (CW-1650)', () => {
       | hurt not better | no power in left leg | nicht verheilt | keine Besserung | noch nicht gesund
       | non guarito | pas guéri | nem gyógyult | nincs jobban | не прошло | 没有好转 | 治っていない
       | no sleep due to pain | No, knee pain | no running, knee hurts | not right | not at all right | not active
+      | aucune blessure en ce moment, genou gonflé | no injury, legs hurt | sin lesión en la rodilla
       | no injury and ill | no injury but sick | feeling fine | good`)
   )('not "%s"', (note) => expect(deniesInjury(note)).toBe(false))
 })
@@ -51,6 +54,9 @@ describe('namesInjury (CW-1650)', () => {
       | Knee is sore | IT band syndrome | Knie tut weh | kuitblessure | сломал ногу | broken wrist
       | peesontsteking | eltört a kezem | me torcí el tobillo | my knee is bad | twisted my ankle
       | calf is tight | I fainted yesterday | chest tightness | no pain unless I run
+      | strong pain in my knee | stress fracture is not better | Knieschmerzen werden nicht besser
+      | fáj a jobb térdem | fáj a jobb lábam | knee isn't better | no está mejor la rodilla
+      | le genou ne va pas mieux | broken leg | knee is not good
       | no pain except when running | no pain until km 5 | knee ok until km 5`)
   )('"%s"', (note) => expect(namesInjury(note)).toBe(true))
 
@@ -59,6 +65,7 @@ describe('namesInjury (CW-1650)', () => {
       | schmerzfrei | easy ride with friends | sin dolor | nem fáj | broke my 5k record
       | Feeling sharp | pulled an all-nighter | Strained relationship at work | Abbruch wegen Regen
       | температура воздуха 30 | recovered from injury | knee pain is gone | no knee pain
+      | knee is better | jobb a térdem | no knee pain, legs strong | strong legs, no pain | no pain feeling good
       | no pain or swelling | it didn't hurt | боли нет | tired legs | Back to training today
       | Back on the bike, felt good | feeling back to normal | bring back the intervals | no back pain
       | Sore quads after gym | chest strap was broken | on the other hand | sleep diagnosis | 痛みなし | 没有疼痛`)
