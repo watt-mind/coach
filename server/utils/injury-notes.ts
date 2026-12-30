@@ -14,7 +14,7 @@ const NOT = words(`
   geen niet nee niks niets zonder nem nincs nincsen nincsenek semmi нет нету не ни без ничего`)
 const COMPLAINT = words(`
   injury injuries injured ill illness illnesses sick sickness hurt hurts pain pains issue issues problem
-  problems complaint complaints concern concerns symptom symptoms soreness niggle niggles ache aches
+  problems complaint complaints discomfort concern concerns symptom symptoms soreness niggle niggles ache aches
   verletzt verletzung verletzungen krank krankheit schmerz schmerzen beschwerden problem probleme
   blessé blessée blessure blessures malade maladie douleur douleurs gêne problème problèmes
   lesión lesiones lesionado lesionada enfermo enferma enfermedad dolor dolores molestia molestias
@@ -25,7 +25,7 @@ const COMPLAINT = words(`
 const DETAIL = words(`
   new known serious major current currently recent real really particular significant special specific
   further more longer any anymore today now whatsoever at the moment present this time so far that to
-  report reported of a i m have know there is applicable
+  report reported of a i m have know there is applicable acute big physical week atm in my
   neue neuen aktuell aktuelle aktuellen derzeit bekannt bekannte bekannten ernsthafte ernsthaften ernsthaftes mehr
   heute vorhanden zu melden ich habe bin besonderes
   de d particulier aujourd hui nouvelle nouvelles actuelle actuellement connue à signaler je j ai suis plus en ce moment
@@ -37,7 +37,7 @@ const DETAIL = words(`
 const FINE = words(`
   feeling feel all i m good great fine well ok okay healthy fit alles gut gesund tout va bien bueno todo
   tutto bene goed prima minden jó jól rendben всё все хорошо
-  thanks thank you danke merci gracias grazie bedankt köszönöm спасибо`)
+  just tired thanks thank you danke merci gracias grazie bedankt köszönöm спасибо`)
 const OR = /\s+(?:or|nor|oder|noch|ou|ni|o|né|of|noch|vagy|sem|или|ни)\s+/
 
 /** What follows "and" needs a negation of its own: "no injury and sick". */
@@ -63,7 +63,14 @@ const simplify = (note: string) =>
 /** Every word is known, and there is one complaint at most: "not injured sick" can be both. */
 function isDenial(clause: string, isNegated: boolean) {
   const list = clause.split(' ')
-  if (!list.every((word) => NOT.has(word) || COMPLAINT.has(word) || DETAIL.has(word))) return false
+  const hasComplaint = list.some((word) => COMPLAINT.has(word))
+  const isKnown = (word: string) =>
+    NOT.has(word) ||
+    COMPLAINT.has(word) ||
+    DETAIL.has(word) ||
+    // "No knee pain", but not "no power in left leg"
+    (hasComplaint && (word === 'back' || NAMES_BODY.test(word)))
+  if (!list.every(isKnown)) return false
   const complaint = list.findIndex((word) => COMPLAINT.has(word))
   if (list.filter((word) => COMPLAINT.has(word)).length > 1) return false
   const not = list.findIndex((word) => NOT.has(word))
@@ -94,7 +101,7 @@ export function deniesInjury(note: string) {
 
 /** Words for a complaint, whatever they are about. */
 const HARM = [
-  '\\p{L}*fractur\\p{L}*|sprain\\p{L}*|ruptur\\p{L}*|dislocat\\p{L}*|bruis\\p{L}*|swollen|swelling|limp(?:ing|ed)?|pains?|painful|hurts?|hurting|injur(?:y|ies|ed)|\\p{L}+itis|\\p{L}+osis|syndrome|splints?|inflam\\p{L}*|numb(?:ness)?|stabbing|concussion|fever|flu|faint(?:ed|ing)?|dizz(?:y|iness)|sick|ill',
+  '\\p{L}*fractur\\p{L}*|sprain\\p{L}*|ruptur\\p{L}*|dislocat\\p{L}*|bruis\\p{L}*|swollen|swelling|limp(?:ing|ed)?|pains?|painful|hurts?|hurting|injur(?:y|ies|ed)|\\p{L}+itis|tendinosis|thrombosis|syndrome|splints?|inflam\\p{L}*|numb(?:ness)?|stabbing|concussion|fever|flu|faint(?:ed|ing)?|dizz(?:y|iness)|sick|ill',
   '\\p{L}*(?:schmerz|verletz|entzünd|zerrung|prellung)\\p{L}*|(?:knochen|bänder|muskel|sehnen|faser|ermüdungs|arm|bein|fuß|rippen|schlüsselbein)\\p{L}*(?:bruch|riss)|verstaucht|geschwollen|humpel\\p{L}*|fraktur\\p{L}*|fieber|krank|ohnmächtig|schwindel\\p{L}*',
   'rotura|desgarro|esguince|dolor(?:es)?|duele\\p{L}*|hinchad\\p{L}*|lesi[oó]n\\p{L}*|fiebre|contractura|torcí|enferm[oa]',
   'déchirure\\p{L}*|entorse|claquage|contracture|élongation|douleur\\p{L}*|douloureu\\p{L}*|mal (?:au|à|aux)|gonflée?|blessure\\p{L}*|blessée?|fièvre|malade',
@@ -107,7 +114,7 @@ const CANNOT =
   '(?:can ?not|can t|cant|could ?n t|could not|unable to|hardly|barely) (?:even )?(?:walk|run|stand|ride|bend|move|train|put)|(?:had|have) to (?:stop|quit|abort)|musste (?:abbrechen|aufhören)|nicht (?:laufen|gehen|auftreten)'
 /** A part of the body is named for a reason next to an injury field. Legs are often just tired. */
 const BODY =
-  'knees?|shins?|cal(?:f|ves)|achilles|ankles?|heels?|foot|feet|toes?|hips?|groin|hamstrings?|quads?|glutes?|(?:lower )?back|spine|necks?|shoulders?|elbows?|wrists?|hands?|fingers?|ribs?|chest|collarbone|tendons?|ligaments?|meniscus|muscles?|plantar|it band|itb|piriformis|patella|' +
+  'knees?|shins?|cal(?:f|ves)|achilles|ankles?|heels?|foot|feet|toes?|hips?|groin|hamstrings?|quads?|glutes?|(?:my|lower|upper|mid|sore|stiff|tight|bad) back|back (?:is|was|feels?|felt|tight|stiff|sore|spasms?|tweaked|went|seized|locked)|spine|necks?|shoulders?|elbows?|wrists?|hands?|fingers?|ribs?|chest|collarbone|tendons?|ligaments?|meniscus|muscles?|plantar|it band|itb|piriformis|patella|' +
   'knie\\p{L}*|schienbein\\p{L}*|wade\\p{L}*|achillessehne|knöchel|ferse|fuß|füße|hüfte|leiste|rücken|schulter|handgelenk|rippen?|brust|sehne|' +
   'rodillas?|tibia|gemelos?|tobillos?|talón|cadera|ingle|espalda|hombros?|muñeca|costillas?|pecho|tendón|' +
   'genoux?|tibias?|mollets?|chevilles?|talon|hanche|aine|dos|épaules?|poignet|côtes?|poitrine|' +
@@ -129,9 +136,12 @@ const NAMES_RELIEF = word(RELIEF)
 const NAMES_CONDITION = word(CONDITION)
 /** "No pain", "no knee pain", "didn't hurt", "боли нет". Not "no sleep because of pain". */
 const DENIED_HARM = word(
-  `(?:${[...NOT].join('|')}|\\p{L}+n t) (?:(?:${[...DETAIL].join('|')}|${BODY}) )*(?:${HARM}|${BODY})(?: (?:or|oder|ou|o|of|vagy|или) (?:${HARM}))*|(?:боли?|травм\\p{L}*) нет`,
+  `(?:${[...NOT].join('|')}|\\p{L}+n t) (?:(?:${[...DETAIL].join('|')}|${BODY}|(?:lower )?back) )*(?:${HARM}|${BODY})(?: (?:or|oder|ou|o|of|vagy|или) (?:${HARM}))*|(?:боли?|травм\\p{L}*) нет`,
   'gu'
 )
+/** Ordinary tired muscles, equipment and phrases that hold one of the words. */
+const NO_COMPLAINT =
+  /(?:sore|tired|heavy|tight) (?:quads|glutes|hamstrings|calves|muscles)|chest (?:day|strap)|wrist hr|on the other hand|foot of the|sick (?:ride|of|views?)/g
 const FREE_OF_HARM =
   /(?:pain|injury) free|(?:schmerz|verletzungs)frei|fájdalommentes|pijnvrij|blessurevrij/g
 
@@ -159,6 +169,7 @@ export function namesInjury(comment: string | null | undefined) {
   return comment
     .toLowerCase()
     .replace(/[\t _'’-]+/g, ' ')
+    .replace(NO_COMPLAINT, ' ')
     .split(/[.,;!?()\n。、，；！？]/)
     .some((clause) => isComplaint(clause.trim()))
 }
