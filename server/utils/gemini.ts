@@ -38,6 +38,7 @@ import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
 import { formatCadenceWithUnit, workoutCadence } from '../../shared/cadence'
 import { formatReadiness } from '../../shared/readiness'
 import { isPlanLeg } from '../../shared/multisport'
+import { assertBelowCostCeiling } from './quotas/cost-ceiling'
 
 const languageModel = createModelProvider()
 
@@ -469,6 +470,9 @@ export async function generateCoachAnalysis(
   modelType: GeminiModel = 'flash',
   trackingContext?: LlmTrackingContext
 ): Promise<string> {
+  if (trackingContext) {
+    await assertBelowCostCeiling(trackingContext.userId, trackingContext.operation)
+  }
   const opSettings = await getLlmOperationSettings(
     trackingContext?.userId,
     trackingContext?.operation
@@ -592,6 +596,9 @@ export async function generateStructuredAnalysis<T>(
 ): Promise<T> {
   if (process.env.MOCK_LLM_RESPONSES === 'true') {
     return loadFlatFileMock<T>(trackingContext?.operation)
+  }
+  if (trackingContext) {
+    await assertBelowCostCeiling(trackingContext.userId, trackingContext.operation)
   }
   const opSettings = await getLlmOperationSettings(
     trackingContext?.userId,

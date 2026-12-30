@@ -112,6 +112,7 @@
   "chat_quota_exceeded": "Je chatlimiet is bereikt.",
   "ai_feature_quota_exceeded": "Je hebt het AI-tegoed voor deze functie opgebruikt. Probeer het later opnieuw of upgrade je abonnement.",
   "quota_exceeded": "Je hebt je gebruikslimiet bereikt. Upgrade voor hogere limieten.",
+  "ai_daily_ceiling": "Te veel AI-verzoeken in de afgelopen 24 uur. Probeer het later opnieuw.",
   "transcribe_quota_exceeded": "Je chatlimiet is bereikt. Spraaktranscriptie werkt weer na de reset.",
   "tts_quota_exceeded": "Je voorleeslimiet is bereikt. Voorlezen werkt weer na de reset.",
   "voice_note_quota_exceeded": "Je limiet voor spraaknotities is bereikt. Spraaktranscriptie werkt weer na de reset.",
