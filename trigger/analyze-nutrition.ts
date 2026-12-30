@@ -1,3 +1,6 @@
+import { describeIntakeLevel } from '../server/utils/nutrition/intake-level'
+import { NUTRITION_SAFETY_RULES } from '../server/utils/coach-safety'
+import { loadDietaryRestrictions } from '../server/utils/nutrition/dietary-restrictions'
 import { formatAthleteIdentity, type AthleteIdentity } from '../server/utils/athlete-identity'
 import { isDeepStrictEqual } from 'node:util'
 import type { Nutrition } from '@prisma/client'
@@ -464,12 +467,13 @@ export async function runAnalyzeNutrition(
       date: nutrition.date
     })
 
-    const [user, aiSettings] = await Promise.all([
+    const [user, aiSettings, restrictions] = await Promise.all([
       prisma.user.findUnique({
         where: { id: nutrition.userId },
-        select: { language: true }
+        select: { language: true, weight: true }
       }),
-      getUserAiSettings(nutrition.userId)
+      getUserAiSettings(nutrition.userId),
+      loadDietaryRestrictions(nutrition.userId)
     ])
 
     // Check if nutrition tracking is disabled
@@ -507,7 +511,8 @@ export async function runAnalyzeNutrition(
       timezone,
       aiSettings.aiPersona,
       user?.language || 'English',
-      aiSettings
+      aiSettings,
+      `${restrictions}${describeIntakeLevel([nutrition], user?.weight, getUserLocalDate(timezone))}`
     )
 
     logger.log(`Generating structured analysis with Gemini (${aiSettings.aiModelPreference})`)
@@ -732,7 +737,9 @@ function buildNutritionAnalysisPrompt(
   timezone: string,
   persona: string = 'Supportive',
   language: string = 'English',
-  athlete?: AthleteIdentity
+  athlete?: AthleteIdentity,
+  /** What the athlete can't eat, and whether the day has too little. */
+  limits = ''
 ): string {
   const formatMetric = (value: any, decimals = 1) => {
     return value !== undefined && value !== null ? Number(value).toFixed(decimals) : 'N/A'
@@ -751,7 +758,7 @@ Preferred Language: ${language} (CRITICAL: ALL analysis, summaries, and text res
 
 ## Athlete
 ${formatAthleteIdentity(athlete)}
-
+${limits}
 ## Nutrition Summary for ${dateStr}
 
 ### Daily Totals
@@ -852,7 +859,7 @@ ${formatAthleteIdentity(athlete)}
   }
 
   prompt += `
-
+${NUTRITION_SAFETY_RULES}
 ## Analysis Request
 
 You are a **${persona}** nutrition coach analyzing this day's food intake. Use a friendly, conversational tone matching your persona.

@@ -92,6 +92,7 @@
   "chat_day_totals": "Nieuwe totalen van de dag: {calories} kcal, {carbs} g koolhydraten, {protein} g eiwit, {fat} g vet, {water} ml vocht.",
   "chat_part_failed": "Eén onderdeel gaf een fout: {steps}. Controleer het resultaat of vraag me dat onderdeel opnieuw te proberen.",
   "chat_stopped_early": "Het antwoord stopte voortijdig. Controleer dus of alles is opgeslagen waar je om vroeg.",
+  "chat_question_open": "Het antwoord stopte voortijdig. Is je vraag nog niet beantwoord, stel die dan opnieuw.",
   "chat_not_finished": "Ik kon dit antwoord na het opnieuw verbinden niet afmaken. Wijzigingen die al klaar waren, zijn niet herhaald. Probeer het opnieuw.",
   "chat_empty_answer": "Er ging iets mis met het antwoord. Stuur je laatste bericht opnieuw.",
   "chat_analysis_running": "De uitgebreide analyse van {title} wordt nog gemaakt.\n\nDe sessie is geladen. Vraag het straks opnieuw voor het volledige overzicht.",

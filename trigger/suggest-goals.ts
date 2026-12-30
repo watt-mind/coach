@@ -1,3 +1,4 @@
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import { describeTss, summarizeTss, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -159,6 +160,20 @@ const goalSuggestionsSchema = {
     }
   },
   required: ['type', 'generated_date', 'executive_summary', 'suggested_goals']
+}
+
+/** Losing 3 kg must not lead below this BMI, or a weight loss goal is not offered at all. */
+const MIN_GOAL_BMI = 21
+
+export function weightGoalRule(
+  weightKg: number | null | undefined,
+  heightCm: number | null | undefined,
+  units?: string | null
+) {
+  if (!weightKg || !heightCm || (weightKg - 3) / (heightCm / 100) ** 2 < MIN_GOAL_BMI) {
+    return 'Do not suggest a weight or body fat loss goal: the weight is already low, or not enough is known to tell that it would be safe'
+  }
+  return `Instead of "Lose weight", suggest "Reduce weight from ${formatPromptWeight(weightKg, units)} to ${formatPromptWeight(weightKg - 3, units)} over 8 weeks", and only when nothing points to eating too little`
 }
 
 export const suggestGoalsTask = task({
@@ -407,7 +422,7 @@ RECOVERY TRENDS:
 
 EXISTING ACTIVE GOALS:
 ${existingGoalsSummary}
-
+${HEALTH_SAFETY_RULES}
 INSTRUCTIONS:
 Based on this athlete's current state, training patterns, and existing goals, suggest 3-5 new achievable goals that would benefit their development. Consider:
 
@@ -433,7 +448,7 @@ Goal Types:
 
 Be specific with metrics and targets. For example:
 - ${user.ftp ? `Instead of "Improve FTP", suggest "Increase FTP from ${user.ftp}W to ${Math.round(user.ftp * 1.05)}W over 12 weeks"` : 'FTP is unknown: do not state a current or target FTP, suggest an FTP test first'}
-- Instead of "Lose weight", suggest "Reduce weight from ${formatPromptWeight(effectiveWeight.value, user.weightUnits)} to ${formatPromptWeight(effectiveWeight.value ? effectiveWeight.value - 3 : null, user.weightUnits)} over 8 weeks"
+- ${weightGoalRule(effectiveWeight.value, user.height, user.weightUnits)}
 
 Identify any potential goal conflicts and provide resolution strategies.`
 

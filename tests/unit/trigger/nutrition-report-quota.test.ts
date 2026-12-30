@@ -29,6 +29,7 @@ vi.mock('../../../trigger/init', () => ({}))
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    userNutritionSettings: { findUnique: vi.fn(async () => null) },
     report: { update: reportUpdate, findUnique: async () => ({ dateRangeEnd: REQUESTED_AT }) },
     user: { findUnique: userFindUnique },
     $transaction: vi.fn(async (callback: any) =>

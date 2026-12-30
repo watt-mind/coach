@@ -132,6 +132,8 @@ export const SERVER_MESSAGES = {
   chat_part_failed:
     'One part reported an error: {steps}. Please check the result, or ask me to try that part again.',
   chat_stopped_early: 'The answer stopped early, so check that everything you asked for was saved.',
+  chat_question_open:
+    'The answer stopped early. If your question is still open, please ask it again.',
   chat_not_finished:
     "I couldn't finish this response after reconnecting. No completed changes were retried; please try the request again.",
   chat_empty_answer:

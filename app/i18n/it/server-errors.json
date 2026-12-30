@@ -92,6 +92,7 @@
   "chat_day_totals": "Nuovi totali del giorno: {calories} kcal, {carbs} g di carboidrati, {protein} g di proteine, {fat} g di grassi, {water} ml di liquidi.",
   "chat_part_failed": "Una parte ha segnalato un errore: {steps}. Controlla il risultato o chiedimi di riprovare quella parte.",
   "chat_stopped_early": "La risposta si è interrotta in anticipo, quindi controlla che tutto ciò che hai chiesto sia stato salvato.",
+  "chat_question_open": "La risposta si è interrotta in anticipo. Se la tua domanda è ancora aperta, falla di nuovo.",
   "chat_not_finished": "Non sono riuscito a completare questa risposta dopo la riconnessione. Le modifiche già eseguite non sono state ripetute. Riprova.",
   "chat_empty_answer": "Si è verificato un problema durante la risposta. Invia di nuovo il tuo ultimo messaggio.",
   "chat_analysis_running": "L’analisi dettagliata di {title} è ancora in preparazione.\n\nLa sessione è già caricata. Chiedi di nuovo tra poco per il resoconto completo.",

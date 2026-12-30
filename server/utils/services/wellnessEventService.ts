@@ -11,6 +11,7 @@ import {
   getUserTimezone
 } from '../date'
 import { isInjured } from '../proactive-alerts'
+import { namesInjury } from '../injury-notes'
 import { isHarmlessNote } from '../wellness-notes'
 import { resetAnalysesOfEvents } from '../wellness-analysis-reset'
 
@@ -138,8 +139,16 @@ function wellnessEntryEvents(entry: WellnessEntryInput) {
 
   // A grade or a bare status says no more than the label.
   const isStatus = /^\s*(\d+|injur\w*)\s*$/i.test(entry.injury!)
-  const description = (isStatus ? entry.comments : entry.injury!.trim()) || null
-  const isHarmless = isHarmlessNote(entry.injury!)
+  const comment = entry.comments?.trim()
+  // "Mild" with the comment "stress fracture in my shin": the comment is the complaint.
+  const isExplained = !!comment && !isStatus && namesInjury(comment)
+  const description =
+    (isStatus
+      ? comment
+      : isExplained
+        ? `${entry.injury!.trim()}: ${comment}`
+        : entry.injury!.trim()) || null
+  const isHarmless = !isExplained && isHarmlessNote(entry.injury!)
   return [...events, { label: WELLNESS_CATEGORY_LABELS.INJURED!, description, isHarmless }]
 }
 
@@ -149,6 +158,15 @@ function isWellnessCalendarNote(note: CalendarNoteInput) {
 
   if (['SICK', 'INJURED', 'HOLIDAY'].includes(category)) return true
   return ILLNESS.test(text) || WELLNESS_EVENT_KEYWORDS.some((keyword) => text.includes(keyword))
+}
+
+const MAX_DESCRIPTION = 400
+
+/** Every day can say something else about the same injury. The newest text stays whole. */
+function joinDescriptions(first?: string | null, second?: string | null) {
+  if (!first || !second || first.includes(second)) return first || second
+  const room = Math.max(0, MAX_DESCRIPTION - second.length)
+  return first.length > room ? `${first.slice(0, room)}…; ${second}` : `${first}; ${second}`
 }
 
 function mergeAdjacentSingleDayEvents(events: WellnessEventOverlay[]) {
@@ -175,7 +193,7 @@ function mergeAdjacentSingleDayEvents(events: WellnessEventOverlay[]) {
       dayGap <= 1
     ) {
       previous.endDate = event.endDate
-      previous.description = previous.description || event.description
+      previous.description = joinDescriptions(previous.description, event.description)
       continue
     }
 

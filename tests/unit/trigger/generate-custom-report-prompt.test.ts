@@ -26,6 +26,7 @@ vi.mock('../../../server/utils/db', () => {
   }
   return {
     prisma: {
+      userNutritionSettings: { findUnique: vi.fn(async () => null) },
       user: { findUnique: vi.fn().mockResolvedValue({ timezone: 'America/Los_Angeles' }) },
       report: {
         update: vi.fn(),

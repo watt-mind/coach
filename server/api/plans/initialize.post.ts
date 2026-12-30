@@ -1,3 +1,4 @@
+import { HEALTH_SAFETY_RULES } from '../../utils/coach-safety'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 import { AI_FEATURE_QUOTA_MESSAGE } from '../../utils/quotas/messages'
 import type { Prisma } from '@prisma/client'
@@ -178,6 +179,8 @@ export default defineEventHandler(async (event) => {
     ${multiDayEventGuidance(goal.events)}
 
     Custom Instructions: ${customInstructions || 'None'}
+    ${HEALTH_SAFETY_RULES}
+    When the goal cannot be reached safely in this time, start the rationale with that and keep the blocks for what is safe.
 
     Task:
     Generate a list of Training Blocks that sum up EXACTLY to ${totalWeeks} weeks.

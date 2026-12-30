@@ -827,7 +827,8 @@ GUIDELINES:
 6. Meal titles must be plain dish names only.
    - Do NOT include list labels or prefixes such as "Option 1:", "Option 2 -", "Daily Base:", "Meal 1:", or equivalents in any language.
 7. Use "items" for ingredient rows and keep them suitable for a future grocery list aggregation flow.
-8. No ingredient may contain anything listed under Dietary Profile, Allergies, Intolerances or Exclusions.
+8. No ingredient may contain anything listed under Dietary Profile, Allergies, Intolerances or Exclusions. When a product often holds traces of an allergen, name the version without it.
+9. Meet the targets with ordinary food and drinks: no medication, no caffeine pills, no weight loss products, and no words that praise eating less.
 ${repairNote ? `\nCORRECTION REQUIRED: ${repairNote}\n` : ''}
 Return the options in a structured JSON format.`
 

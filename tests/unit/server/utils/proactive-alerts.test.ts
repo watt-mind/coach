@@ -213,12 +213,24 @@ describe('coach notices', () => {
 })
 
 describe('isUnwellDay', () => {
-  it.each(['SICK', 'INJURED', '3', '4', 'knee pain', 'Zerrung', 'Knieschmerzen', 'nose bleed'])(
-    'reads the injury "%s"',
-    (injury) => {
-      expect(isUnwellDay({ tags: null, injury })).toBe(true)
-    }
-  )
+  it.each([
+    'SICK',
+    'INJURED',
+    '3',
+    '4',
+    'knee pain',
+    'Zerrung',
+    'Knieschmerzen',
+    'nose bleed',
+    'not healed',
+    'not recovered from injury',
+    'No running, calf is torn',
+    'no change, still hurts',
+    'nicht verheilt',
+    'non riesco a correre'
+  ])('reads the injury "%s"', (injury) => {
+    expect(isUnwellDay({ tags: null, injury })).toBe(true)
+  })
   it.each([
     null,
     '',
@@ -236,6 +248,16 @@ describe('isUnwellDay', () => {
     'Aucune blessure',
     'nincs',
     'ninguna',
+    'None.',
+    'nothing to report',
+    'no issues today',
+    'No pain',
+    'keine Verletzung',
+    'nincs sérülés',
+    'nincs sérülésem',
+    'нет травм',
+    '特になし',
+    '没有受伤',
     'нет',
     'なし'
   ])('reads "%s" as no injury', (injury) => {

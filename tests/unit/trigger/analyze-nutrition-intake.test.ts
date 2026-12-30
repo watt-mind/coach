@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    userNutritionSettings: {
+      findUnique: vi.fn(async () => ({ foodAllergies: ['PEANUTS'] }))
+    },
     workout: { findMany: mocks.workouts },
     user: { findUnique: vi.fn(async () => ({ language: 'English' })) }
   }
@@ -133,6 +136,7 @@ describe('nutrition analysis and the intake it describes', () => {
     const prompt = mocks.generate.mock.lastCall![0]
     expect(prompt).toContain('- Long run (Run, 90 min, 95 TSS)')
     expect(prompt).toContain('Stomach upset')
+    expect(prompt).toContain('- Food allergies: PEANUTS')
     expect(prompt).toContain('it does not mean that they ate nothing')
   })
 
