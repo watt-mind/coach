@@ -37,6 +37,21 @@ describe('the recovery rhythm in the plan editor (CW-1627)', () => {
     expect(result[2]).toMatchObject({ volumeTargetMinutes: 180 })
   })
 
+  it.each([
+    ['load', { volumeTargetMinutes: 0, tssTarget: 100 }, { volumeTargetMinutes: 0, tssTarget: 60 }],
+    [
+      'volume',
+      { volumeTargetMinutes: 300, tssTarget: 0 },
+      { volumeTargetMinutes: 180, tssTarget: 0 }
+    ]
+  ])('leaves a week with a target for its %s only without the other (CW-1633)', (_, own, rest) => {
+    const third = () => plan().map((entry) => (entry.id === 'w3' ? { ...entry, ...own } : entry))
+    expect(apply(third(), third(), 3)[2]).toEqual({ isRecovery: true, ...rest })
+    // All weeks have only this target, and the recovery in week 4 goes back to the full one.
+    const all = () => plan().map((entry) => ({ ...entry, ...(entry.isRecovery ? rest : own) }))
+    expect(apply(all(), all(), 3)[3]).toEqual({ isRecovery: false, ...own })
+  })
+
   it('keeps a recovery week that was chosen by hand', () => {
     const chosen = () => plan().map((entry) => ({ ...entry, isRecovery: entry.id === 'w2' }))
     // w2 stays, and the rhythm counts from it.

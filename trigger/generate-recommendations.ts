@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import { keepCurrentTrends } from '../server/utils/score-trends'
 import { ANALYSIS_STATE_SELECT } from '../shared/analysis-status'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
@@ -402,7 +403,7 @@ ${profileAdviceContext}
 
 CHECK-IN FEEDBACK (Subjective Context):
 ${checkinsContext}
-
+${HEALTH_SAFETY_RULES}
 INSTRUCTIONS:
 1. Review the EXISTING recommendations. Are they still relevant? Do they need to be updated based on new data?
    - **CRITICAL - UPDATE THRESHOLD**: DO NOT update a recommendation just to rephrase it.

@@ -159,6 +159,14 @@ const RECOVERY_LABELS = ['off', 'recover', 'recovery', 'easy', 'jog', 'float', '
 const RECOVERY_LABEL = new RegExp(String.raw`^(?:${RECOVERY_LABELS.join('|')})(?!\S)`, 'i')
 /** Words behind a rest that are about it and not about the work. */
 const RECOVERY_CUE = new RegExp(String.raw`${RECOVERY_LABEL.source}|^(?:walk|jogg)(?:ing)?\b`, 'i')
+/**
+ * From 85%, zone 3 or RPE 6 on, a target is that of the work: "4x 8m with 2m recovery easy 95%". A
+ * range counts by its first number.
+ */
+const HARD_TARGET =
+  /^(?:(?:8[5-9]|9\d|[12]\d\d)(?:[.,]\d+)?\s*(?:[-–]\s*[\d.,]+\s*)?%|z(?:one\s*)?[3-9]|rpe\s*(?:[6-9]|10))/i
+/** The cue of a recovery at the start of a text. */
+const CUES_AHEAD = new RegExp(String.raw`^,?(?:[\s/]+(?:${REST_CUE}|off\b))+`, 'i')
 /** "1h 30m recovery" is one time with a name, not an hour and a rest. */
 const SPLIT_TIME = /(?:\d\s*h\s+\d+\s*m|\d\s*m\s+[0-5]?\d\s*s)$/i
 const SENDOFF = new RegExp(
@@ -175,17 +183,20 @@ function clockSeconds(text: string) {
   )
 }
 
+/** A target with its label: "at 95% FTP". */
+const LABELLED_TARGET = new RegExp(
+  String.raw`(?:(?:\bat|@)\s*)?(?:${TARGET.source})(?:\s*(?:ftp|lthr|hr|pace)\b)?`,
+  'giu'
+)
+
+/** The targets at the start of a text, as they are written: "ramp 85-95%", "at 95%-105% FTP". */
+const TARGETS_AHEAD = new RegExp(
+  String.raw`^(?:[\s,;–-]*(?:(?:\b(?:at|ramp|ftp|lthr|hr|pace)\b|@)\s*)*(?:${TARGET.source})(?:\s*[-–]\s*\d+(?![\d:])\s*%?)?(?:\s*(?:ftp|lthr|hr|pace)\b)?)+`,
+  'iu'
+)
+
 /** The words of a text that are no target with its label, nor a stroke or equipment. */
-const withoutTargets = (text: string) =>
-  text
-    .replace(
-      new RegExp(
-        String.raw`(?:(?:\bat|@)\s*)?(?:${TARGET.source})(?:\s*(?:ftp|lthr|hr|pace)\b)?`,
-        'giu'
-      ),
-      ''
-    )
-    .replace(SWIM_FIELD, '')
+const withoutTargets = (text: string) => text.replace(LABELLED_TARGET, '').replace(SWIM_FIELD, '')
 
 const hasWords = (text: string) => /[^\s,;.)]/.test(text)
 
@@ -193,7 +204,7 @@ const hasWords = (text: string) => /[^\s,;.)]/.test(text)
 const SWIM_FIELD = /\s*\[(stroke|equipment):\s*([^\]]*)\]/gi
 
 const cueText = (text: string) =>
-  text.replace(/^[\s,;:.()]*(?:(?:\bat|@|\b(?:of|for))\s*)?|[\s,;.)]+$/gi, '')
+  text.replace(/^[\s,;:.()]*(?:(?:\b(?:at|of|for)(?![a-z])|@)\s*)?|[\s,;.)]+$/gi, '')
 
 /** Where the bracket that is open at `from` closes, or -1. */
 function closingBracket(text: string, from: number) {
@@ -735,10 +746,31 @@ export const WorkoutParser = {
           own = own.slice(0, cueEnd)
         }
       }
-      const cue = cueText(own)
       const hasTarget = Boolean(first.power || first.heartRate || first.pace || first.rpe)
-      const targets = own.replace(SWIM_FIELD, '').match(TARGET) || []
-      const ownsTarget = targets.some((target) => !/rpm$/i.test(target))
+      const targetsOf = (part: string) => part.replace(SWIM_FIELD, '').match(TARGET) || []
+      const isRpm = (target: string) => /rpm$/i.test(target)
+      const steady = targetsOf(own).filter((target) => !isRpm(target))
+      if (
+        before &&
+        !isInBrackets &&
+        !hasTarget &&
+        !/^\s*\(/.test(own) &&
+        steady.length &&
+        steady.every((target) => HARD_TARGET.test(target))
+      ) {
+        // The recovery keeps its cue, on either side of the target, and the work gets the rest.
+        const lead = own.match(CUES_AHEAD)?.[0] ?? ''
+        const left = own.slice(lead.length)
+        const hard = left.match(TARGETS_AHEAD)?.[0] ?? ''
+        const tail = left.slice(hard.length)
+        const trail = tail.match(CUES_AHEAD)?.[0] ?? ''
+        const target = hard.replace(/^[\s,;]*(?:(?:at\b|@)\s*)?/i, '')
+        other = `${target} ${tail.slice(trail.length).replace(/^[\s,;]+/, '')} ${other}`
+        own = `${lead}${trail}`
+      }
+      const cue = cueText(own)
+      const targets = targetsOf(own)
+      const ownsTarget = targets.some((target) => !isRpm(target))
       const isOwn =
         isInBrackets ||
         RECOVERY_CUE.test(cue) ||

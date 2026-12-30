@@ -485,9 +485,13 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
           weeks.slice(0, index).findLast(isComingLoadingWeek) ??
           weeks.slice(index).find(isComingLoadingWeek)
         )?.week
+    // A week can have a target for its load only, or for its volume only. It keeps having just one.
+    const isLoadOnly = week.volumeTargetMinutes === 0
+    const isVolumeOnly = week.tssTarget === 0
+    const levelOf = ({ volumeTargetMinutes, tssTarget = 0 }: typeof week) =>
+      isLoadOnly ? (tssTarget / TSS_PER_HOUR) * 60 : volumeTargetMinutes
     const loadingMinutes =
-      loadingWeek?.volumeTargetMinutes ||
-      Math.round(week.volumeTargetMinutes / RECOVERY_WEEK_FACTOR)
+      (loadingWeek && levelOf(loadingWeek)) || Math.round(levelOf(week) / RECOVERY_WEEK_FACTOR)
     return {
       id: week.id,
       isRecovery,
@@ -496,7 +500,9 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
         baseVolumeMinutes: isRecovery
           ? loadingMinutes
           : Math.min(loadingMinutes, chosenVolumeMinutes || Infinity)
-      })
+      }),
+      ...(isLoadOnly && { volumeTargetMinutes: 0 }),
+      ...(isVolumeOnly && { tssTarget: 0 })
     }
   })
 }

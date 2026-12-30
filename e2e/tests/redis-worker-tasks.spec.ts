@@ -102,11 +102,15 @@ test.describe('Redis Task Driver & Flat-File LLM Mocking E2E', () => {
     const athlete = await prisma.user.findUnique({ where: { email: E2E_ATHLETE_EMAIL } })
     expect(athlete).toBeTruthy()
 
+    // Only the day of the mocked answer. Seven days would mean the calendar week of the start,
+    // where that day and a single rest day fit on some weekdays only.
+    const mockedDay = new Date()
+    mockedDay.setUTCDate(mockedDay.getUTCDate() + 5)
+
     const res = await authedPage.request.post('/api/plans/generate', {
       data: {
-        startDate: new Date().toISOString().split('T')[0],
-        daysToPlan: 7,
-        userInstructions: 'Focus on Zone 2 endurance'
+        startDate: mockedDay.toISOString().split('T')[0],
+        days: 1
       }
     })
 

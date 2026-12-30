@@ -108,12 +108,16 @@ describe('POST /api/nutrition/recommendations/meal', () => {
     findSettings.mockResolvedValue(constraints)
   }
 
-  it('reuses the answer that nothing fits', async () => {
+  it('reuses the answer that nothing fits, unless only the model was asked (CW-1633)', async () => {
     cached()
     await post(payload)
     expect(findFirst.mock.calls[0]![0].where.OR).toEqual([
       { status: 'COMPLETED' },
-      { status: 'FAILED', resultJson: { path: ['reason'], equals: 'NO_MATCH' } }
+      {
+        status: 'FAILED',
+        resultJson: { path: ['reason'], equals: 'NO_MATCH' },
+        contextJson: { path: ['skippedCatalog'], equals: false }
+      }
     ])
   })
 
