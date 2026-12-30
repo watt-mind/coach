@@ -112,6 +112,7 @@
   "chat_quota_exceeded": "Hai esaurito la quota della chat.",
   "ai_feature_quota_exceeded": "Hai esaurito la quota IA di questa funzione. Riprova più tardi o passa a un piano superiore.",
   "quota_exceeded": "Hai raggiunto il limite di utilizzo. Passa a un piano superiore per limiti più alti.",
+  "ai_daily_ceiling": "Troppe richieste all’IA nelle ultime 24 ore. Riprova più tardi.",
   "transcribe_quota_exceeded": "Quota della chat esaurita. La trascrizione vocale tornerà disponibile al ripristino.",
   "tts_quota_exceeded": "Quota di lettura ad alta voce esaurita. Tornerà disponibile al ripristino.",
   "voice_note_quota_exceeded": "Quota delle note vocali esaurita. La trascrizione vocale tornerà disponibile al ripristino.",

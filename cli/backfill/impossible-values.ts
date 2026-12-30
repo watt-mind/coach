@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client'
 import { BODY_RANGES, isOutOfRange } from '../../shared/body-ranges'
 import { isPossibleClimb } from '../../shared/workout-limits'
 import { pbDetectionService } from '../../server/utils/services/pbDetectionService'
+import { garminWorkRepair } from './garmin-work'
 import { createValueRepairCommand, type ValueRepair } from './value-repair'
 
 const idsOf = (rows: { id: string }[]) => rows.map(({ id }) => id)
@@ -150,6 +151,71 @@ export const daysRepair: ValueRepair<Day> = {
   restore: (tx, rows) => moveDays(tx, rows, true)
 }
 
+type Work = { id: string; userId: string; kilojoules: number }
+
+/** These providers send the energy burned or, for Hevy, the weight lifted. Never mechanical work. */
+const SOURCES_WITHOUT_WORK = Prisma.sql`('oura', 'whoop', 'hevy')`
+
+export const workRepair: ValueRepair<Work> = {
+  name: 'work',
+  what: 'Workouts',
+  // Also workouts that took the value over from a hidden copy
+  find: (prisma, userId) => prisma.$queryRaw<Work[]>`
+    SELECT w."id", w."userId", w."kilojoules" FROM "Workout" w
+    WHERE w."kilojoules" IS NOT NULL AND NOT ('kilojoules' = ANY(w."manuallyEditedFields"))
+      ${ownRows('w', userId)}
+      AND (w."source" IN ${SOURCES_WITHOUT_WORK} OR EXISTS (
+        SELECT 1 FROM "Workout" copy
+        WHERE copy."duplicateOf" = w."id" AND copy."isDuplicate"
+          AND copy."kilojoules" = w."kilojoules" AND w."kilojoules" > 0
+          AND copy."source" IN ${SOURCES_WITHOUT_WORK}
+      ))
+    ORDER BY w."userId", w."id"`,
+  repair: garminWorkRepair.repair,
+  restore: garminWorkRepair.restore
+}
+
+type Start = { id: string; userId: string; date: Date | string; offset: number }
+
+/** Polar sends the local start time next to its offset from UTC in minutes. */
+export const polarStartsRepair: ValueRepair<Start> = {
+  name: 'polar-starts',
+  what: 'Workouts',
+  find: (prisma, userId) => prisma.$queryRaw<Start[]>`
+    WITH polar AS MATERIALIZED (
+      SELECT w."id", w."userId", w."date", w."rawJson"->>'start_time' AS start,
+        CASE WHEN jsonb_typeof(w."rawJson"->'start_time_utc_offset') = 'number'
+          THEN (w."rawJson"->>'start_time_utc_offset')::float::int END AS "offset"
+      FROM "Workout" w
+      WHERE w."source" = 'polar' ${ownRows('w', userId)}
+        AND w."rawJson"->>'start_time' ~ '^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(:[0-9.]+)?$'
+    )
+    SELECT "id", "userId", "date", "offset" FROM polar
+    WHERE "offset" <> 0 AND "offset" BETWEEN -840 AND 840
+      AND abs(extract(epoch FROM "date" - start::timestamp)) < 60
+    ORDER BY "userId", "id"`,
+  async repair(tx, rows) {
+    return idsOf(
+      await tx.$queryRaw<{ id: string }[]>`
+        UPDATE "Workout" w SET "date" = w."date" - make_interval(mins => old."offset")
+        FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+          AS old("id" text, "date" timestamp, "offset" int)
+        WHERE w."id" = old."id" AND w."date" = old."date"
+        RETURNING w."id"`
+    )
+  },
+  async restore(tx, rows) {
+    return idsOf(
+      await tx.$queryRaw<{ id: string }[]>`
+        UPDATE "Workout" w SET "date" = old."date"
+        FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+          AS old("id" text, "date" timestamp, "offset" int)
+        WHERE w."id" = old."id" AND w."date" = old."date" - make_interval(mins => old."offset")
+        RETURNING w."id"`
+    )
+  }
+}
+
 type Fix = { height: number; fixed: number | null }
 type Height = Fix & { id: string; userId: string; entries: (Fix & { id: string })[] }
 
@@ -252,11 +318,22 @@ export default new Command('impossible-values')
       'Convert heights in inches that are stored as centimetres, and clear other impossible ones'
     )
   )
+  .addCommand(
+    createValueRepairCommand(workRepair).description(
+      'Clear the work of Oura, WHOOP and Hevy workouts, which is energy burned or weight lifted'
+    )
+  )
+  .addCommand(
+    createValueRepairCommand(polarStartsRepair).description(
+      'Correct start times of Polar workouts that were stored without their offset from UTC'
+    )
+  )
   .addHelpText(
     'after',
     `
 Use them with a release that contains CW-1623, or an import can bring the values back. Values that
 an athlete corrected by hand stay. Undoing "climbs" doesn't bring records back; the next workout
-or rebuild works them out.
+or rebuild works them out. A start time can move a workout to another day: run "fitness" after
+"polar-starts".
 `
   )

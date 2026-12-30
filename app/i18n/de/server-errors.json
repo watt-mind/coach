@@ -112,6 +112,7 @@
   "chat_quota_exceeded": "Dein Chat-Kontingent ist aufgebraucht.",
   "ai_feature_quota_exceeded": "Du hast das KI-Kontingent für diese Funktion aufgebraucht. Versuche es später erneut oder wechsle in einen höheren Tarif.",
   "quota_exceeded": "Du hast dein Nutzungslimit erreicht. Mit einem Upgrade bekommst du höhere Limits.",
+  "ai_daily_ceiling": "Zu viele KI-Anfragen in den letzten 24 Stunden. Versuche es später erneut.",
   "transcribe_quota_exceeded": "Dein Chat-Kontingent ist aufgebraucht. Die Transkription ist erst nach dem Zurücksetzen wieder verfügbar.",
   "tts_quota_exceeded": "Dein Kontingent für die Sprachausgabe ist aufgebraucht. Sie ist erst nach dem Zurücksetzen wieder verfügbar.",
   "voice_note_quota_exceeded": "Dein Kontingent für Sprachnotizen ist aufgebraucht. Die Transkription ist erst nach dem Zurücksetzen wieder verfügbar.",
