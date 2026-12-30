@@ -2158,7 +2158,7 @@ describe('generateWeeklyPlan task', () => {
           vi.mocked(loadRecoveryState).mockResolvedValueOnce({
             events: [],
             fitness: { ctl: 45, atl: 94, tsb: -49, day: null } as any,
-            need: { reason: 'severe fatigue', share: 0.5 }
+            need: { reason: 'severe fatigue', share: 0.5, isRestFine: true }
           })
           const rides = ['03-10', '03-03', '02-24', '02-17'].map((d) => ({
             ...run60,
@@ -2188,7 +2188,7 @@ describe('generateWeeklyPlan task', () => {
           vi.mocked(loadRecoveryState).mockResolvedValueOnce({
             events: [],
             fitness: { ctl: 0, atl: 0, tsb: 0, day: null } as any,
-            need: { reason: 'a recent illness', share: 0.6 }
+            need: { reason: 'a recent illness', share: 0.6, isRestFine: true }
           })
           const rest = ['16', '17', '18', '19', '20', '21', '22'].map((d) => ({
             ...day(`2026-03-${d}`, 0, 0),
@@ -2199,11 +2199,29 @@ describe('generateWeeklyPlan task', () => {
           expect(result).toMatchObject({ success: true })
         })
 
+        it('only lets the answer use the dates of the planned week (CW-1643)', async () => {
+          const { generate } = await run([[day('2026-03-17', 60, 50)]])
+          const { date } = (generate.mock.calls[0]![1] as any).properties.days.items.properties
+          expect(date.enum).toHaveLength(7)
+          expect(date.enum).toContain('2026-03-17')
+          expect(date.enum.every((d: string) => d.startsWith('2026-03-'))).toBe(true)
+        })
+
+        it('lets it repeat a session of a day that is over, which adds nothing (CW-1643)', async () => {
+          vi.setSystemTime(new Date('2026-03-18T08:00:00Z'))
+          const { created, generate } = await run([
+            [day('2026-03-16', 60, 50), day('2026-03-19', 60, 50)]
+          ])
+          const { date } = (generate.mock.calls[0]![1] as any).properties.days.items.properties
+          expect(date.enum).toContain('2026-03-16')
+          expect(created.map((w: any) => w.date)).toEqual([new Date('2026-03-19')])
+        })
+
         it('does not lift the lowered target for a wish while the athlete is ill (CW-1635)', async () => {
           vi.mocked(loadRecoveryState).mockResolvedValueOnce({
             events: [],
             fitness: { ctl: 0, atl: 0, tsb: 0, day: null } as any,
-            need: { reason: 'a recent illness', share: 0.6 }
+            need: { reason: 'a recent illness', share: 0.6, isRestFine: true }
           })
           const { created } = await run(
             [['16', '17', '19', '21'].map((d) => day(`2026-03-${d}`, 150, 120))],
