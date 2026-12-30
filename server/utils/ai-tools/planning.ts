@@ -202,6 +202,16 @@ async function findRunningAdjustment(workoutId: string, client?: Parameters<type
   return run?.mode === 'adjust' ? run : null
 }
 
+/** What the session adds up to after an edit, so that the answer does not guess the total. */
+const readEditedTotals = (workout: { durationSec?: number | null; tss?: number | null }) => ({
+  ...(workout.durationSec && {
+    duration_minutes: Math.round(workout.durationSec / 60),
+    duration_note:
+      'The total after this change. Tell the user this one. If they asked for another total, correct the steps first.'
+  }),
+  ...(workout.tss != null && { tss: workout.tss })
+})
+
 /** Refuses an edit made for older steps, with the current ones so that no other read is needed. */
 function buildStructureChangedResult(workout: {
   structureRevision?: number
@@ -1853,6 +1863,7 @@ export const planningTools = (
           zone_profile_rebased: Boolean(rebase_zones) && sync.sync_status !== 'PENDING'
         }),
         structure_revision: updated.structureRevision,
+        ...readEditedTotals(updated),
         structured_workout: updated.structuredWorkout
       }
     }
@@ -2000,6 +2011,7 @@ export const planningTools = (
             intervals_synced: sync.synced
           }),
           structure_revision: updated.structureRevision,
+          ...readEditedTotals(updated),
           structured_workout: updated.structuredWorkout
         }
       } catch (e: any) {

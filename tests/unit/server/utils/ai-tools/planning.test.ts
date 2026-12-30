@@ -1164,6 +1164,8 @@ describe('planningTools', () => {
           id: 'pw-1',
           title: 'Patch test',
           type: 'Ride',
+          durationSec: 3240,
+          tss: 46,
           structuredWorkout: {
             steps: [{ type: 'Warmup', name: 'Revised warmup' }],
             coachInstructions: 'Old'
@@ -1189,7 +1191,10 @@ describe('planningTools', () => {
         expect.objectContaining({
           success: true,
           applied_operations: 1,
-          status: 'PENDING'
+          status: 'PENDING',
+          // The total after the edit, not the one the athlete asked for
+          duration_minutes: 54,
+          tss: 46
         })
       )
     })
