@@ -1,7 +1,7 @@
 import { readAverageSpeed } from '../../../shared/units'
 import { cutAtCharacters } from '../../../shared/truncate-text'
 import path from 'node:path'
-import { Resvg } from '@resvg/resvg-js'
+import { renderAsync } from '@resvg/resvg-js'
 import { getGarminCredit } from '../../../shared/garmin'
 import { splitPaceMeters } from '../../../shared/swim-pace'
 import { formatSplitPace } from '../pacing'
@@ -193,7 +193,8 @@ export const imageGenerator = {
       hrChartSvg
     })
 
-    const resvg = new Resvg(svgContent, {
+    // Off the main thread, so that other requests go on while the image is drawn.
+    const image = await renderAsync(svgContent, {
       fitTo: {
         mode: 'width',
         value: spec.width
@@ -206,7 +207,7 @@ export const imageGenerator = {
       }
     })
 
-    return resvg.render().asPng()
+    return image.asPng()
   },
 
   prepareImageData(workout: WorkoutData, ratio: WorkoutImageRatio = 'story'): WorkoutImageTextData {

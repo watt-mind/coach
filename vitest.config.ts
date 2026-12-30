@@ -6,6 +6,9 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
+// Keeps the image library loaded for the whole run. Loaded only by a test's worker thread, it is
+// unloaded with that thread, and Node's thread pool, which drew the image, crashes at the end.
+import '@resvg/resvg-js'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
