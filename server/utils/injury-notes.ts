@@ -37,7 +37,7 @@ const DETAIL = words(`
 const FINE = words(`
   feeling feel all i m good great fine well ok okay healthy fit alles gut gesund tout va bien bueno todo
   tutto bene goed prima minden jó jól rendben всё все хорошо
-  strong fresh legs heavy just tired thanks thank you danke merci gracias grazie bedankt köszönöm спасибо`)
+  strong fresh just tired thanks thank you danke merci gracias grazie bedankt köszönöm спасибо`)
 const OR = /\s+(?:or|nor|oder|noch|ou|ni|o|né|of|noch|vagy|sem|или|ни)\s+/
 
 /** What follows "and" needs a negation of its own: "no injury and sick". */
@@ -58,6 +58,9 @@ const simplify = (note: string) =>
     .replace(/\bactive (?=injur)/g, '')
     .replace(/ at all\b/g, '')
     .replace(/\baches and pains\b/g, 'pains')
+    // Tired legs are no complaint, but "no knee pain, legs" can be one.
+    .replace(/\blegs (?:strong|fresh|heavy|tired|good|great|fine|ok)\b/g, 'fine')
+    .replace(/\b(?:strong|fresh|heavy|tired) legs\b/g, 'fine')
     .trim()
 
 /** Every word is known, and there is one complaint at most: "not injured sick" can be both. */
@@ -123,7 +126,7 @@ const BODY =
   'scheen\\p{L}*|kuit\\p{L}*|enkels?|hiel|heup|lies|rug|schouders?|pols|ribben|borst|' +
   'колен\\p{L}*|голен\\p{L}*|икр\\p{L}*|ахилл\\p{L}*|лодыж\\p{L}*|пятк\\p{L}*|бедр\\p{L}*|спин\\p{L}*|плеч\\p{L}*|запяст\\p{L}*|ребр\\p{L}*|груд\\p{L}*'
 const RELIEF =
-  'good|great|fine|fresh|strong|better|gone|recovered|healed|resolved|free|ok|okay|gut|besser|weg|frei|bien|mejor|mieux|guérie?|bene|meglio|goed|beter|jó|jól|jobb|прошл\\p{L}*|прош[её]л|лучше|хорошо'
+  'good|great|fine|fresh|strong|better|gone|recovered|healed|resolved|free|ok|okay|gut|besser|weg|frei|bien|mejor|mieux|guérie?|bene|meglio|goed|beter|jó|jól|jobb|rendben|nem fáj|nem fájt|прошл\\p{L}*|прош[её]л|лучше|хорошо'
 const CONDITION =
   'unless|except|until|till|if|when|while|during|after|only|but|yet|außer|wenn|bis|nur|beim|aber|salvo|cuando|hasta|sauf|quand|jusqu|ha|kivéve|amíg|tranne|quando|finché|behalve|als|tot|если|когда|кроме|пока'
 
@@ -135,13 +138,15 @@ const NAMES_CANNOT = word(CANNOT)
 const NAMES_RELIEF = word(RELIEF)
 const NAMES_CONDITION = word(CONDITION)
 /** "Not better", "nicht viel besser", "no está mejor", "strong pain", and "jobb" for the right side. */
+const NOT_RELIEVED = [...NOT].filter((not) => not !== 'never').join('|')
 const NO_RELIEF = word(
-  `(?:${[...NOT].join('|')}|\\p{L}+n t) (?:\\p{L}+ )?(?:${RELIEF})|strong(?= (?:\\p{L}+ )?(?:${HARM}))|jobb(?= (?:${BODY}|láb\\p{L}*|kar\\p{L}*|kez\\p{L}*|kéz|comb\\p{L}*|oldal\\p{L}*|könyök\\p{L}*|talp\\p{L}*)(?!\\p{L}))`,
+  `(?:${NOT_RELIEVED}|(?!could)\\p{L}+n t) (?:(?!(?:${HARM}|${[...COMPLAINT].join('|')}) )\\p{L}+ ){0,2}(?:${RELIEF})|strong(?= (?:\\p{L}+ ){0,2}(?:${HARM}))|jobb(?= (?:hátsó )?(?:${BODY}|láb\\p{L}*|kar\\p{L}*|kez\\p{L}*|kéz|comb\\p{L}*|oldal\\p{L}*|könyök\\p{L}*|talp\\p{L}*)(?!\\p{L}))`,
   'gu'
 )
+const DETAIL_OF_HARM = [...DETAIL].filter((detail) => !/^(?:this|este|estos|questo)$/.test(detail))
 /** "No pain", "no knee pain", "didn't hurt", "боли нет". Not "no sleep because of pain". */
 const DENIED_HARM = word(
-  `(?:${[...NOT].join('|')}|\\p{L}+n t) (?:(?:${[...DETAIL].join('|')}|${BODY}|(?:lower )?back) )*(?:${HARM}|${BODY})(?: (?:or|oder|ou|o|of|vagy|или) (?:${HARM}))*|(?:боли?|травм\\p{L}*) нет`,
+  `(?:${[...NOT].join('|')}|\\p{L}+n t) (?:(?:${DETAIL_OF_HARM.join('|')}|${BODY}|(?:lower )?back) )*(?:${HARM}|${BODY})(?: (?:or|oder|ou|o|of|vagy|или) (?:${HARM}))*|(?:боли?|травм\\p{L}*) нет`,
   'gu'
 )
 /** Ordinary tired muscles, equipment and phrases that hold one of the words. */
