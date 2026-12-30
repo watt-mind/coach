@@ -14,6 +14,7 @@ mockNuxtImport('navigateTo', () => mockNavigateTo)
 mockNuxtImport('useRoute', () => () => ({ fullPath: '/dashboard?view=today' }))
 
 mockNuxtImport('useUpgradeModal', () => () => ({ show: mockShowUpgradeModal }))
+mockNuxtImport('useAppServerMessage', () => () => ({ serverText: (text: string) => text }))
 mockNuxtImport('useUserStore', () => () => ({ user: { subscriptionTier: 'FREE' } }))
 
 describe('useQuotaPaywall Composable', () => {
@@ -76,6 +77,25 @@ describe('useQuotaPaywall Composable', () => {
       })
     )
   })
+
+  it('offers no upgrade when a safety limit refuses the call, but does for a used-up allowance', async () => {
+    const { showQuotaPaywall } = useQuotaPaywall()
+    const summary = (remaining: number) => ({
+      tier: 'FREE',
+      effectiveTier: 'FREE',
+      aiCeilingReached: true,
+      quotas: [{ operation: 'chat', limit: 5, remaining, allowed: remaining > 0, resetsAt: null }]
+    })
+
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(summary(3)))
+    await showQuotaPaywall({ operation: 'chat', reason: 'quota_exceeded' })
+    expect(mockShowUpgradeModal).not.toHaveBeenCalled()
+
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(summary(0)))
+    await showQuotaPaywall({ operation: 'chat', reason: 'quota_exceeded' })
+    expect(mockShowUpgradeModal).toHaveBeenCalledTimes(1)
+  })
+
   it('contains concurrent network failures, keeps quota unknown, and retries successfully', async () => {
     const paywall = useQuotaPaywall()
     const onAllowed = vi.fn()
