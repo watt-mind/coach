@@ -1,4 +1,4 @@
-import { useNow } from '@vueuse/core'
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
@@ -224,7 +224,7 @@ export const useUserStore = defineStore('user', () => {
     }
   })
 
-  const trialClock = useNow({ interval: 60_000 })
+  const trialClock = useNow({ scheduler: (cb) => useIntervalFn(cb, 60_000) })
   const isTrialActive = computed(() =>
     Boolean(user.value && isUserTrialActive({ ...user.value, now: trialClock.value }))
   )

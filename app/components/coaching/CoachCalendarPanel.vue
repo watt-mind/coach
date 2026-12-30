@@ -114,7 +114,7 @@
 </template>
 
 <script setup lang="ts">
-  import { useNow } from '@vueuse/core'
+  import { useIntervalFn, useNow } from '@vueuse/core'
   import { dashboardDay } from '~/utils/dashboard-render'
   import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
@@ -164,7 +164,7 @@
   }>()
 
   const { formatDateUTC } = useFormat()
-  const now = useNow({ interval: 60_000 })
+  const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 60_000) })
   const athleteToday = computed(() => dashboardDay(props.athlete?.timezone, now.value.getTime()))
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const { t } = useTranslate('coaching')

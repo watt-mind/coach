@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { useNow } from '@vueuse/core'
+  import { useIntervalFn, useNow } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
   import { personalBestLabel, personalBestOrder, personalBestTime } from '~/utils/personal-bests'
 
@@ -7,7 +7,7 @@
   const NuxtLink = resolveComponent('NuxtLink')
   const { formatRelative } = useCoachingRelativeTime()
   const { formatUserDate, formatDateUTC, timezone } = useFormat()
-  const now = useNow({ interval: 60_000 })
+  const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 60_000) })
   const today = computed(() => new Date(formatUserDate(now.value, timezone.value)))
 
   const { elevationUnit, elevationValue } = useDistanceUnits()
