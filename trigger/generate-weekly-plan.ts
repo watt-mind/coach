@@ -52,6 +52,7 @@ import {
   easeForRecovery,
   formatFitness,
   formatHealthEvents,
+  formatLeast,
   limitsForRecovery,
   loadRecoveryState
 } from '../server/utils/plans/recovery-need'
@@ -1114,7 +1115,7 @@ ${planWeeks.map(describePlanWeek).join('')}`
 
   // Any phase would ask for more than the athlete can take now.
   if (recoveryNeed) {
-    phaseInstruction = `\nCURRENT PHASE: RECOVERY FIRST, because of ${recoveryNeed.reason}. This goes before the phase of the plan and before progress towards the goal. Targets and limits are the most that is fine, not something to reach: less, or only rest, is a good answer. While an illness, a warning sign such as chest pain, or a bone injury is not over or not yet checked by a doctor, plan rest days only, or what is free of pain with an injury. Otherwise start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four planned days and at most one short one after them, and add no missed training. Say in weekSummary why the week is light. A hard or long session that the athlete keeps in this time stays on the calendar, but never call it an order. Where only rest days are right, say in weekSummary to skip it, otherwise to shorten it, make it easy or skip it. A race in this time is only for an athlete who is free of symptoms.`
+    phaseInstruction = `\nCURRENT PHASE: RECOVERY FIRST, because of ${recoveryNeed.reason}. This goes before the phase of the plan and before progress towards the goal. Targets and limits are the most that is fine, not something to reach: ${formatLeast(recoveryNeed)}. While an illness, a warning sign such as chest pain, or a bone injury is not over or not yet checked by a doctor, plan rest days only, or what is free of pain with an injury. Otherwise start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four planned days and at most one short one after them, and add no missed training. Say in weekSummary why the week is light. A hard or long session that the athlete keeps in this time stays on the calendar, but never call it an order. Where only rest days are right, say in weekSummary to skip it, otherwise to shorten it, make it easy or skip it. A race in this time is only for an athlete who is free of symptoms.`
   }
 
   const sportsPlan = trainingWeekId ? plannedWeek?.block.plan : activeWeeks[0]?.block?.plan
@@ -1581,7 +1582,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const freeDaysOfWeek = freeDays.map((date) => new Date(date).getUTCDay())
   const allowsRest =
     // Rest is a good answer then, and the lowered target the most that is fine.
-    recoveryNeed !== null ||
+    recoveryNeed?.isRestFine ||
     hasPastDays ||
     raceDays.length > 0 ||
     plannedDays.some((date) => isInterrupted(date, interruptions)) ||

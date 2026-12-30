@@ -49,6 +49,7 @@ import {
 import {
   easeForRecovery,
   formatHealthEvents,
+  formatLeast,
   limitsForRecovery,
   loadRecoveryState
 } from '../server/utils/plans/recovery-need'
@@ -526,7 +527,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     .join('\n')
   const recoveryWeeksNow = block.weeks.filter((w) => !isRestWeek(w) && recoveryWeek(w.weekNumber))
   const recoveryNote = recoveryWeeksNow.length
-    ? `\nRECOVERY FIRST in week ${recoveryWeeksNow.map((w) => w.weekNumber).join(' and ')}, because of ${recoveryState.need!.reason}. This goes before the phase and the progression of the block. Its budget is the most that is fine, not something to reach: less, or only rest days, is a good answer, also where a rule below asks for the budget. While an illness, a warning sign such as chest pain, or a bone injury is not over or not yet checked by a doctor, plan rest days only, or what is free of pain with an injury. Otherwise start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four days left and at most one short one after them, and say in the explanation of the week why it is light. A hard or long session that the athlete keeps in this time stays on the calendar, but never call it an order. Where only rest days are right, say in that explanation to skip it, otherwise to shorten it, make it easy or skip it.`
+    ? `\nRECOVERY FIRST in week ${recoveryWeeksNow.map((w) => w.weekNumber).join(' and ')}, because of ${recoveryState.need!.reason}. This goes before the phase and the progression of the block. Its budget is the most that is fine, not something to reach: ${formatLeast(recoveryState.need!)}, also where a rule below asks for the budget. While an illness, a warning sign such as chest pain, or a bone injury is not over or not yet checked by a doctor, plan rest days only, or what is free of pain with an injury. Otherwise start with rest or very easy sessions, add no hard session (threshold, VO2 or race pace) in the first four days left and at most one short one after them, and say in the explanation of the week why it is light. A hard or long session that the athlete keeps in this time stays on the calendar, but never call it an order. Where only rest days are right, say in that explanation to skip it, otherwise to shorten it, make it easy or skip it.`
     : ''
   const breakNote = block.weeks.some((w) => isEased(w) && !recoveryWeek(w.weekNumber))
     ? "\nBACK AFTER A BREAK: two of the athlete's last weeks together had less than half of their usual training, and they are building up again. The plan's targets of the weeks marked above are lowered for a safe return. Start them with easy sessions, keep hard ones few and short, and say in their explanation that they are lighter because of those light weeks."
@@ -913,10 +914,10 @@ Return valid JSON matching the schema provided.`
       allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
       ...limitsOf(schedule),
       ...lockedLoad(lockedSessions, schedule, userLocalToday),
-      isRestFine: recoveryNeedOf(schedule) !== null,
+      isRestFine: recoveryNeedOf(schedule)?.isRestFine,
       allowsRest:
         // Rest is a good answer then, and the lowered target the most that is fine.
-        recoveryNeedOf(schedule) !== null ||
+        recoveryNeedOf(schedule)?.isRestFine ||
         schedule.validDays.filter(
           (d) => isRaceFree(d) && !isInterrupted(formatDateUTC(d), interruptions)
         ).length < 7 ||
@@ -956,6 +957,7 @@ Return valid JSON matching the schema provided.`
         !generated.weeks.some((week) => week.weekNumber === number) ||
         !(
           isRestAskedFor(number) ||
+          recoveryWeek(number) ||
           weekTargets.find((target) => target.weekNumber === number)?.allowsRest
         )
     )
@@ -1361,8 +1363,16 @@ Return valid JSON matching the schema provided.`
           for (const { weekNumber, startDate, endDate } of emptyWeeks) {
             const left = replaceable.filter((w) => w.date >= startDate && w.date <= endDate)
             leftWorkouts.push(...left)
+            // Neither rest entries nor a text about them next to the sessions that stay.
+            const week = weeksToSave.find((w) => w.weekNumber === weekNumber)
+            if (week && left.length > 0) {
+              week.workouts = []
+              const before = existingWeeks.find((w) => w.weekNumber === weekNumber)
+              if (before?.explanation) week.explanation = before.explanation
+            }
             if (
               left.length === 0 &&
+              !recoveryWeek(weekNumber) &&
               !weekTargets.find((t) => t.weekNumber === weekNumber)?.allowsRest
             ) {
               throw new Error(`AI returned no usable session for week ${weekNumber}`)

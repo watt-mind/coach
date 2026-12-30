@@ -1382,7 +1382,7 @@ ${
             `${journeyEventKind(event).toLowerCase()}`,
             `severity ${event.severity}/10`
           ]
-          if (event.description) details.push(event.description)
+          // Without the athlete's own words, as an analysis can be shared.
           return `- ${details.join(' | ')}`
         })
         .join('\n')}

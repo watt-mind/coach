@@ -2158,7 +2158,7 @@ describe('generateWeeklyPlan task', () => {
           vi.mocked(loadRecoveryState).mockResolvedValueOnce({
             events: [],
             fitness: { ctl: 45, atl: 94, tsb: -49, day: null } as any,
-            need: { reason: 'severe fatigue', share: 0.5 }
+            need: { reason: 'severe fatigue', share: 0.5, isRestFine: true }
           })
           const rides = ['03-10', '03-03', '02-24', '02-17'].map((d) => ({
             ...run60,
@@ -2188,7 +2188,7 @@ describe('generateWeeklyPlan task', () => {
           vi.mocked(loadRecoveryState).mockResolvedValueOnce({
             events: [],
             fitness: { ctl: 0, atl: 0, tsb: 0, day: null } as any,
-            need: { reason: 'a recent illness', share: 0.6 }
+            need: { reason: 'a recent illness', share: 0.6, isRestFine: true }
           })
           const rest = ['16', '17', '18', '19', '20', '21', '22'].map((d) => ({
             ...day(`2026-03-${d}`, 0, 0),
@@ -2221,7 +2221,7 @@ describe('generateWeeklyPlan task', () => {
           vi.mocked(loadRecoveryState).mockResolvedValueOnce({
             events: [],
             fitness: { ctl: 0, atl: 0, tsb: 0, day: null } as any,
-            need: { reason: 'a recent illness', share: 0.6 }
+            need: { reason: 'a recent illness', share: 0.6, isRestFine: true }
           })
           const { created } = await run(
             [['16', '17', '19', '21'].map((d) => day(`2026-03-${d}`, 150, 120))],
