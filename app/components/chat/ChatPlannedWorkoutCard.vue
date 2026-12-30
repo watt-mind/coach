@@ -698,7 +698,8 @@
 
       <MiniWorkoutChart
         v-if="hasVisualization"
-        :workout="plannedWorkout?.structuredWorkout"
+        :workout="plannedWorkout"
+        :sport-settings="liveSportSettings"
         :preference="chartPreference"
         :show-cadence="true"
         class="h-7 w-24 flex-shrink-0 mt-0.5"

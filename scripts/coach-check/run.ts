@@ -1,7 +1,7 @@
 /**
  * Lets made-up athletes ask the real AI model and writes every answer to a file for review.
  *
- *   npx tsx scripts/coach-check/run.ts --out <file.json> [--only fresh,ill] [--parts today,week,analysis,chat]
+ *   npx tsx scripts/coach-check/run.ts --out <file.json> [--only fresh,ill] [--parts today,week,analysis,chat,structure]
  *                                      [--level flash|pro] [--repeat 1]
  *                                      [--model gpt-6-luna] [--thinking minimal|low|medium|high] [--steps 10]
  *
@@ -27,7 +27,7 @@ const { values: args } = parseArgs({
   options: {
     out: { type: 'string', default: 'coach-check.json' },
     only: { type: 'string' },
-    parts: { type: 'string', default: 'today,week,analysis,chat' },
+    parts: { type: 'string', default: 'today,week,analysis,chat,structure' },
     level: { type: 'string', default: 'flash' },
     model: { type: 'string' },
     thinking: { type: 'string', default: 'low' },
@@ -51,7 +51,7 @@ const DAY_MS = 86_400_000
 ;(globalThis as any).createError ??= (input: any) =>
   Object.assign(new Error(input.message || input.statusMessage), input)
 
-const { ATHLETES } = await import('./athletes')
+const { ATHLETES, SESSIONS_TO_BUILD } = await import('./athletes')
 const { prisma } = await import('../../server/utils/db')
 const { runRecommendTodayActivity } = await import('../../trigger/recommend-today-activity')
 const { runGenerateWeeklyPlan } = await import('../../trigger/generate-weekly-plan')
@@ -60,6 +60,7 @@ const { executeRegisteredTask } = await import('../../server/utils/task-registry
 const { getChatTurnRunner } = await import('../../server/utils/chat/turn-runner')
 const { chatService } = await import('../../server/utils/services/chatService')
 const { chatTurnService } = await import('../../server/utils/services/chatTurnService')
+const { runGenerateStructuredWorkout } = await import('../../trigger/generate-structured-workout')
 const { isModelConfigured } = await import('../../server/utils/ai-models')
 const { refreshLlmSettingsCache } = await import('../../server/utils/ai-operation-settings')
 const { getCurrentFitnessSummary } = await import('../../server/utils/training-stress')
@@ -415,6 +416,40 @@ async function check(athlete: CheckAthlete) {
       for (const chat of athlete.chats) {
         const answers = await settle(`chat ${chat.id}`, () => askChat(userId, chat.messages))
         result.chats.push({ id: chat.id, expect: chat.expect, answers })
+      }
+    }
+    if (parts.includes('structure')) {
+      result.structures = []
+      for (const session of SESSIONS_TO_BUILD.filter(({ type }) =>
+        athlete.sport.types.includes(type)
+      )) {
+        result.structures.push(
+          await settle(`structure ${session.title}`, async () => {
+            const { id } = await prisma.plannedWorkout.create({
+              data: {
+                userId,
+                externalId: `check-${randomUUID()}`,
+                date: new Date(today.getTime() + 2 * DAY_MS),
+                title: session.title,
+                description: session.description,
+                type: session.type,
+                durationSec: session.minutes * 60,
+                tss: session.tss
+              }
+            })
+            const run = await runGenerateStructuredWorkout({ plannedWorkoutId: id })
+            const built = await prisma.plannedWorkout.findUnique({ where: { id } })
+            // Not left on the calendar, where the weekly plan would work around it.
+            await prisma.plannedWorkout.deleteMany({ where: { id } })
+            return {
+              asked: session,
+              run,
+              minutes: Math.round((built?.durationSec ?? 0) / 60),
+              tss: built?.tss,
+              structure: built?.structuredWorkout
+            }
+          })
+        )
       }
     }
     // Last, because it replaces what is planned.

@@ -1164,6 +1164,8 @@ describe('planningTools', () => {
           id: 'pw-1',
           title: 'Patch test',
           type: 'Ride',
+          durationSec: 3240,
+          tss: 46,
           structuredWorkout: {
             steps: [{ type: 'Warmup', name: 'Revised warmup' }],
             coachInstructions: 'Old'
@@ -1189,9 +1191,38 @@ describe('planningTools', () => {
         expect.objectContaining({
           success: true,
           applied_operations: 1,
-          status: 'PENDING'
+          status: 'PENDING',
+          // The step has no length, so the planned one stays and is not called a total
+          planned_duration_minutes: 60,
+          tss: 46
         })
       )
+    })
+
+    it('names the total of timed steps after the edit', async () => {
+      const ride = {
+        id: 'pw-1',
+        type: 'Ride',
+        syncStatus: 'LOCAL_ONLY',
+        durationSec: 3300,
+        structuredWorkout: { steps: [{ type: 'Cooldown', durationSeconds: 960 }] },
+        user: { ftp: 250, lthr: 168, maxHr: 185 }
+      }
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(ride as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+        workout: { ...ride, durationSec: 3240, tss: 46 }
+      } as any)
+
+      const result = await tools.patch_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-1',
+          operations: [{ op: 'replace', path: 'steps.0.durationSeconds', value: 900 }]
+        },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ success: true, duration_minutes: 54, tss: 46 })
+      expect(result).not.toHaveProperty('planned_duration_minutes')
     })
 
     it('adds and removes items in arrays', async () => {
