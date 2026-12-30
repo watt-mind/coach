@@ -17,7 +17,10 @@ const replanSchema = z.object({
     })
   ),
   // The blocks as they were when the editor was opened. Older clients leave it out.
-  baseBlocks: z.array(z.object({ id: z.string(), updatedAt: z.string().datetime() })).optional()
+  baseBlocks: z.array(z.object({ id: z.string(), updatedAt: z.string().datetime() })).optional(),
+  // The open generated sessions of removed weeks that a confirmed question was about. The others
+  // of these weeks stay on the calendar. Clients that ask without a list leave it out.
+  removedGeneratedIds: z.array(z.string()).optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -31,10 +34,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
 
-  const { blocks: newBlockConfigs, baseBlocks } = validation.data
+  const { blocks: newBlockConfigs, baseBlocks, removedGeneratedIds } = validation.data
 
   try {
-    return await planService.replanStructure(user.id, planId!, newBlockConfigs, baseBlocks)
+    return await planService.replanStructure(
+      user.id,
+      planId!,
+      newBlockConfigs,
+      baseBlocks,
+      removedGeneratedIds
+    )
   } catch (error: any) {
     throw createError({ statusCode: error.statusCode || 400, message: error.message })
   }

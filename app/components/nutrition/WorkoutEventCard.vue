@@ -61,6 +61,8 @@
   const props = defineProps<{
     workout: any
     fuelState?: number
+    /** This session is for gut training, which the fuel state of the day does not say. */
+    isGutSession?: boolean
     startTime?: Date | string
     compact?: boolean
   }>()
@@ -113,7 +115,8 @@
   const isWide = useMediaQuery('(min-width: 640px)')
 
   const strategyLabel = computed(() => {
-    if (props.fuelState === 3) return t.value('gut_training_active')
+    if (props.isGutSession) return t.value('gut_training_active')
+    if (props.fuelState === 3) return t.value('state_performance')
     if (props.fuelState === 2) return t.value('steady_fueling')
     if (props.fuelState === 1) return t.value('low_intensity')
     return null

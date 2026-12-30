@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "Se questo allenamento è collegato a una sessione pianificata.",
   "detail_fact_tip_targetOvershootPct": "Quanto l'atleta ha superato in media il target quando ha spinto troppo.",
   "detail_fact_tip_targetUndershootPct": "Quanto l'atleta è rimasto in media sotto il target quando è andato troppo piano.",
-  "detail_fact_tip_timeAboveThresholdPct": "Quota della sessione sopra intensità di soglia.",
+  "detail_fact_tip_timeAboveThresholdPct": "Quota del tempo della sessione sopra la tua soglia (FTP, altrimenti frequenza cardiaca di soglia).",
   "detail_fact_tip_torqueProfile": "Semplice descrizione dello stile di pedalata in base alla cadenza.",
   "detail_fact_tip_warmupExcludedMinutes": "Minuti esclusi dal disaccoppiamento perché il riscaldamento non generi falsi positivi.",
   "detail_fact_tip_workIntervalHitRate": "Percentuale di intervalli di lavoro vicini al target.",

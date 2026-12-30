@@ -633,3 +633,29 @@ describe('training load of the current day', () => {
     expect(summary).toMatchObject({ ctl: 50, atl: 45, day: new Date('2026-12-24') })
   })
 })
+
+describe('the weekly average of someone who has just started recording', () => {
+  beforeEach(() => {
+    db.workouts.length = 0
+    db.wellness.length = 0
+  })
+  const average = async () => {
+    const context = await generateTrainingContext(
+      'user-1',
+      new Date('2026-06-01T00:00:00Z'),
+      new Date('2026-06-30T23:59:59Z')
+    )
+    return context.loadTrend.weeklyTSSAvg
+  }
+
+  it('counts the days since the first recording, at least seven', async () => {
+    for (const day of ['26', '28', '30']) workout(`2026-06-${day}T08:00:00Z`, 60)
+    expect(await average()).toBeCloseTo(180)
+  })
+
+  it('counts the whole period, rest days too, with an older history', async () => {
+    workout('2026-01-05T08:00:00Z', 60)
+    for (const day of ['26', '28', '30']) workout(`2026-06-${day}T08:00:00Z`, 60)
+    expect(await average()).toBeCloseTo((180 / 30) * 7)
+  })
+})

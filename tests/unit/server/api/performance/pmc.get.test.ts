@@ -375,3 +375,34 @@ describe('GET /api/performance/pmc', () => {
     expect(data[0]).toMatchObject({ ctl: 5, tss: 80, workoutCount: 1 })
   })
 })
+
+describe('the weekly average of the chart period', () => {
+  const day = (offset: number, tss: number) => ({
+    date: new Date(Date.UTC(2026, 2, 9 - offset)),
+    ctl: 0,
+    atl: 0,
+    tsb: 0,
+    tss,
+    workoutCount: tss ? 1 : 0
+  })
+
+  it.each([
+    ['only the last week was recorded', [{ date: new Date('2026-03-05T00:00:00Z') }], 210],
+    ['the history is older than the period', [{ date: new Date('2025-01-01T00:00:00Z') }], 21]
+  ])('counts its days where %s', async (_case, firstRecord, expected) => {
+    const training = await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserLocalDate).mockImplementation(() => new Date('2026-03-09T00:00:00Z'))
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce(firstRecord as any)
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(training.getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+    // 70 days, of which the last five have a load
+    vi.mocked(training.calculatePMCForDateRange).mockResolvedValue(
+      Array.from({ length: 70 }, (_, index) => day(69 - index, index >= 65 ? 42 : 0))
+    )
+
+    const handler = await getHandler()
+    const response: any = await handler({ query: { days: '70' } } as any)
+
+    expect(response.summary.avgWeeklyTSS).toBeCloseTo(expected)
+  })
+})

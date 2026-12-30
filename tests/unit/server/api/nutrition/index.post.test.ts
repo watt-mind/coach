@@ -8,6 +8,7 @@ import {
 } from '../../../../../server/utils/repositories/nutritionRepository'
 import { recalculateTotalsAfterItemChange } from '../../../../../server/utils/nutrition/totals'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
+import { applyItemEdit, uploadBaseline } from '../../../../../server/utils/nutrition/items'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -82,6 +83,20 @@ describe('POST /api/nutrition meal bucketing', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
     vi.mocked(nutritionRepository.saveWithVersionCheck).mockResolvedValue({ id: 'n1' } as any)
+  })
+
+  it('notes that the energy of an item without an ID was worked out, so that it follows', async () => {
+    await bucketsFor([], [{ name: 'Gel', carbs: 20, logged_at: '2026-07-21T16:00:00.000Z' }])
+    const saved = vi.mocked(nutritionRepository.saveWithVersionCheck).mock.calls[0]![3] as any
+    const gel = saved.snacks[0]
+
+    expect(gel).toMatchObject({ calories: 80, caloriesFromMacros: true })
+    expect(applyItemEdit(gel, { carbs: 30, calories: 80 }).calories).toBe(120)
+    const stated = applyItemEdit(gel, { calories: 95 })
+    expect(stated).not.toHaveProperty('caloriesFromMacros')
+    expect(applyItemEdit(stated, { carbs: 40 }).calories).toBe(95)
+    // The app can send the food again under the ID it got here, so it must not look edited
+    expect(uploadBaseline(gel)).toMatchObject({ name: 'Gel', carbs: 20 })
   })
 
   it('refuses a meal with figures nobody eats', async () => {

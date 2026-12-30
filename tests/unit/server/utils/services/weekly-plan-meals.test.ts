@@ -1003,6 +1003,172 @@ describe('a meal that is eaten in part or replaced', () => {
   })
 })
 
+describe('food that was eaten before a meal is picked', () => {
+  const lunch = slot('Lunch', 12, 80)
+  const dinner = slot('Dinner', 18, 80)
+  const eaten = (carbs: number, windows: any[]) => {
+    state.nutrition = {
+      id: 'n',
+      date,
+      carbs,
+      carbsGoal: 160,
+      lunch: [{ id: 'rice', carbs, logged_at: `${DAY}T12:10:00.000Z` }],
+      fuelingPlan: planOf(windows),
+      updatedAt: new Date(1)
+    }
+  }
+
+  it('does not count for a meal that only covers the rest', async () => {
+    eaten(40, [lunch])
+    await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', {
+      title: 'Rest',
+      totals: { carbs: 40 }
+    })
+    expect(state.meals).toMatchObject([
+      { status: 'PLANNED', mealJson: { earlierItemIds: ['rice'] } }
+    ])
+  })
+
+  it('counts for a meal of the whole window, which was recorded after it', async () => {
+    eaten(80, [lunch])
+    await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', {
+      title: 'Lunch',
+      totals: { carbs: 80 }
+    })
+    expect(state.meals[0]).toMatchObject({ status: 'DONE', actualNutritionItemId: 'rice' })
+  })
+
+  it('leaves a covered window out of a draft and gives the other its full part', async () => {
+    eaten(80, [lunch, dinner])
+    await draft([lunch, dinner])
+    expect(titles()).toEqual([['DAILY_BASE:dinner', 'Rice BASE']])
+    expect(state.meals[0].mealJson.totals.carbs).toBe(80)
+
+    const plan = await nutritionPlanService.getPlanForRange('user-1', date, date)
+    const windows = plan?.summaryJson.days[0].fuelingPlan.windows
+    expect(windows.map((window: any) => window.isCovered)).toEqual([true, undefined])
+  })
+
+  it('counts what a correction adds to food from before the draft (CW-1633)', async () => {
+    eaten(20, [lunch, dinner])
+    await draft([lunch, dinner])
+    const [drafted] = state.meals
+    expect(drafted).toMatchObject({
+      status: 'PLANNED',
+      mealJson: { totals: { carbs: 60 }, earlierItemCarbs: { rice: 20 } }
+    })
+    const correct = async (carbs: number) => {
+      state.nutrition.lunch[0].carbs = state.nutrition.carbs = carbs
+      await nutritionPlanService.reconcileLoggedMealsForDate('user-1', date, 'UTC')
+    }
+
+    await correct(80)
+    expect(drafted.status).toBe('DONE')
+    expect((await nutritionPlanService.getGroceryList('user-1', date, date)).totals.meals).toBe(1)
+    await correct(20)
+    expect(drafted.status).toBe('PLANNED')
+
+    // A meal from before the amounts were noted
+    delete drafted.mealJson.earlierItemCarbs
+    await correct(80)
+    expect(drafted.status).toBe('PLANNED')
+  })
+
+  it('keeps the amounts when a second meal takes the place of an eaten one', async () => {
+    eaten(20, [lunch])
+    await draft([lunch])
+    state.nutrition.lunch[0].carbs = 80
+    await nutritionPlanService.reconcileLoggedMealsForDate('user-1', date, 'UTC')
+    const meal = { title: 'Pasta', totals: { carbs: 30 } }
+    await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', meal)
+    expect(state.meals[0]).toMatchObject({
+      status: 'PLANNED',
+      mealJson: { title: 'Pasta', earlierItemCarbs: { rice: 80 } }
+    })
+  })
+
+  it('counts food corrected before a new pick as eaten before it (CW-1633)', async () => {
+    eaten(20, [lunch])
+    await draft([lunch])
+    state.meals[0].status = 'SKIPPED'
+    state.nutrition.lunch[0].carbs = state.nutrition.carbs = 50
+    const meal = { title: 'Rest', totals: { carbs: 30 } }
+    await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', meal)
+    expect(state.meals[0]).toMatchObject({
+      status: 'PLANNED',
+      mealJson: { title: 'Rest', earlierItemIds: ['rice'], earlierItemCarbs: { rice: 50 } }
+    })
+  })
+
+  it.each([
+    [
+      30,
+      [
+        ['DAILY_BASE:lunch', 30],
+        ['DAILY_BASE:dinner', 60]
+      ]
+    ],
+    [60, [['DAILY_BASE:dinner', 60]]]
+  ])('splits a shared meal by what is open after %s g', async (carbs, parts) => {
+    const first = slot('Lunch', 12, 60)
+    const second = slot('Dinner', 12, 60)
+    eaten(carbs, [first, second])
+    state.nutrition.lunch[0].name = '[Lunch] Rice'
+    await nutritionPlanService.lockMeal(
+      'user-1',
+      DAY,
+      'DAILY_BASE:lunch',
+      { title: 'Shared', totals: { carbs: 120 - carbs } },
+      undefined,
+      {
+        windowAssignments: [first, second].map((window) => ({
+          windowType: 'DAILY_BASE',
+          windowKey: window.windowKey,
+          targetCarbs: 60
+        }))
+      }
+    )
+    expect(state.meals.map((meal) => [meal.windowType, meal.mealJson.totals.carbs])).toEqual(parts)
+    expect(state.meals.every((meal) => meal.status === 'PLANNED')).toBe(true)
+  })
+
+  it('keeps the eaten meal of a covered window when a shared meal is chosen', async () => {
+    const [first, second] = [slot('Lunch', 12, 60), slot('Dinner', 12, 60)]
+    eaten(60, [first, second])
+    state.nutrition.lunch[0].name = '[Lunch] Rice'
+    const choose = (title: string, windows: any[]) =>
+      nutritionPlanService.lockMeal(
+        'user-1',
+        DAY,
+        'DAILY_BASE:lunch',
+        { title, totals: { carbs: 60 } },
+        undefined,
+        {
+          windowAssignments: windows.map((window) => ({
+            windowType: 'DAILY_BASE',
+            windowKey: window.windowKey,
+            targetCarbs: 60
+          }))
+        }
+      )
+    await choose('Rice', [first])
+    await choose('Shared', [first, second])
+    expect(
+      state.meals.map(({ status, mealJson }) => [status, mealJson.title, mealJson.totals.carbs])
+    ).toEqual([
+      ['DONE', 'Rice', 60],
+      ['PLANNED', 'Shared', 60]
+    ])
+  })
+
+  it('drafts nothing for a window with a very small target that is reached', async () => {
+    const small = slot('Lunch', 12, 4)
+    eaten(10, [small, dinner])
+    await draft([small, dinner])
+    expect(titles()).toEqual([['DAILY_BASE:dinner', 'Rice BASE']])
+  })
+})
+
 describe('meals around midnight', () => {
   const window = { ...session('PRE_WORKOUT', '1', 'a', 10), startTime: '2026-02-09T21:30:00.000Z' }
   beforeEach(() => {
@@ -1109,20 +1275,29 @@ describe('food and targets around midnight', () => {
     expect(state.meals.map((meal) => meal.actualNutritionItemId)).toEqual(['bagel', null])
   })
 
-  it('credits it to a meal that a draft makes for a day without a record', async () => {
+  it('drafts no meal for a window that was eaten the evening before', async () => {
     vi.setSystemTime(new Date(`${EVE}T23:30:00.000Z`))
     state.nearbyNutrition = row('eve', eve, [], [snack])
     await draft([pre])
-    expect(state.meals).toMatchObject([{ status: 'DONE', actualNutritionItemId: 'bagel' }])
+    expect(state.meals).toEqual([])
   })
 
-  it('credits it to a meal of a draft that had to be made again', async () => {
+  it('drafts the rest of a window that was eaten in part, not yet eaten', async () => {
+    vi.setSystemTime(new Date(`${EVE}T23:30:00.000Z`))
+    state.nearbyNutrition = row('eve', eve, [], [{ ...snack, carbs: 20 }])
+    await draft([pre])
+    expect(state.meals).toMatchObject([
+      { status: 'PLANNED', mealJson: { totals: { carbs: 40 }, earlierItemIds: ['bagel'] } }
+    ])
+  })
+
+  it('credits food logged while a draft is made to its meal, also when it is made again', async () => {
     vi.setSystemTime(new Date(`${EVE}T23:30:00.000Z`))
     state.nutrition = row('n', date, [pre])
-    state.nearbyNutrition = row('eve', eve, [], [snack])
-    vi.spyOn(metabolicService, 'calculateFuelingPlansForRange').mockImplementationOnce(async () => {
-      state.plans[0].updatedAt = new Date(+state.plans[0].updatedAt + 1)
-      return new Map([[DAY, { success: true, skipped: false, plan: planOf([pre]) }]])
+    state.nearbyNutrition = row('eve', eve, [])
+    vi.spyOn(nutritionPlanService, 'saveDaySummaries').mockImplementationOnce(async () => {
+      state.nearbyNutrition = row('eve', eve, [], [snack])
+      return false
     })
     await draft([pre])
     expect(state.meals).toMatchObject([{ status: 'DONE', actualNutritionItemId: 'bagel' }])

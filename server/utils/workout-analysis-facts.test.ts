@@ -235,7 +235,8 @@ describe('buildWorkoutAnalysisFacts', () => {
     })
 
     expect(facts.performanceSignals.zones.dominantPowerZone).toBe('Z4')
-    expect(facts.performanceSignals.zones.timeAboveThresholdPct).toBe(60)
+    // Z4 starts below the FTP of 166 W: only 170 W and 190 W are above it
+    expect(facts.performanceSignals.zones.timeAboveThresholdPct).toBe(40)
   })
 
   it('prefers the stored workout decoupling over a divergent stream-derived value', () => {
@@ -4591,6 +4592,23 @@ describe('target comparisons in recorded units', () => {
 it('rejects an isolated first heart rate peak', () => {
   expect(getPlausibleHrPeak({ streams: { heartrate: [220, 135, 136, 137] } })).toBe(137)
 })
+it.each([
+  ['readings under the threshold heart rate', Array(100).fill(155), { lthr: 160 }, 0],
+  ['some above it', [...Array(75).fill(155), ...Array(25).fill(163)], { lthr: 160 }, 25],
+  ['no threshold', Array(100).fill(155), {}, null],
+  ['zone totals alone', [], { lthr: 160 }, null]
+])('counts time above the threshold itself with %s', (_case, heartrate, sportSettings, share) => {
+  const workout = makeWorkout({
+    date: new Date(),
+    type: 'Run',
+    streams: { heartrate, hrZoneTimes: [0, 0, 0, 100, 0] }
+  })
+  expect(
+    buildWorkoutAnalysisFactsV2({ workout, sportSettings }).performanceSignals.zones
+      .timeAboveThresholdPct
+  ).toBe(share)
+})
+
 it('omits zones from unusable heart rate in facts and summaries', async () => {
   const workout = makeWorkout({
     date: new Date(),

@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { eventLastDay } from '../../../shared/event-dates'
 import { addUtcDays } from './insert-weeks'
+import { planLastDay } from './plan-span'
 import { parsePlanStartDate } from './start-date'
 
 export interface GoalDates {
@@ -44,7 +45,9 @@ export async function updatePlanEnd(
       startDate: true,
       targetDate: true,
       isTemplate: true,
-      blocks: { select: { durationWeeks: true } },
+      blocks: {
+        select: { startDate: true, durationWeeks: true, weeks: { select: { endDate: true } } }
+      },
       goal: {
         select: {
           targetDate: true,
@@ -56,9 +59,10 @@ export async function updatePlanEnd(
   })
   if (!plan?.startDate || plan.isTemplate) return
   if (plan.targetDate && plan.goal && isGoalDay(plan.targetDate, plan.goal, timezone)) return
-  const weeks = plan.blocks.reduce((sum, block) => sum + block.durationWeeks, 0)
+  // Of the weeks themselves, as there can be free days between them.
+  const lastDay = planLastDay(plan.blocks)
   await tx.trainingPlan.update({
     where: { id: planId },
-    data: { targetDate: addUtcDays(plan.startDate, weeks * 7) }
+    data: { targetDate: lastDay ? addUtcDays(new Date(lastDay), 1) : plan.startDate }
   })
 }

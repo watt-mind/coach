@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "本次训练是否已关联计划训练。",
   "detail_fact_tip_targetOvershootPct": "强度过高时超出计划目标的平均幅度。",
   "detail_fact_tip_targetUndershootPct": "强度过低时低于计划目标的平均幅度。",
-  "detail_fact_tip_timeAboveThresholdPct": "超过阈值强度区间的训练时间占比。",
+  "detail_fact_tip_timeAboveThresholdPct": "训练时间中超过你阈值的占比（FTP，否则为阈值心率）。",
   "detail_fact_tip_torqueProfile": "基于踏频对骑行踩踏风格的简单刻画。",
   "detail_fact_tip_warmupExcludedMinutes": "为避免热身造成误判而从解耦计算中排除的分钟数。",
   "detail_fact_tip_workIntervalHitRate": "接近预定目标的做功间歇占比。",
