@@ -129,3 +129,15 @@ export function openShareOfPlannedMeal(planMeal: any, food: any[]) {
   const planned = carbsOf(planMeal?.mealJson?.totals?.carbs)
   return planned > 0 ? Math.max(0, 1 - sumCarbs(food) / planned) : 1
 }
+
+/**
+ * Carbohydrate of ticked off meals whose place this one took. It was eaten and stays counted, until
+ * their food is logged after all: `food` of this window beyond what this meal holds.
+ */
+export function tickedOffBefore(planMeal: any, food: any[]) {
+  const eaten = carbsOf(planMeal?.mealJson?.eatenBefore?.carbs)
+  if (!eaten) return 0
+  const isSkipped = String(planMeal.status || '').toUpperCase() === 'SKIPPED'
+  const planned = isSkipped ? 0 : carbsOf(planMeal.mealJson.totals?.carbs)
+  return Math.max(0, eaten - Math.max(0, sumCarbs(food) - planned))
+}

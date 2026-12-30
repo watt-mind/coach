@@ -36,7 +36,7 @@
         </UButton>
 
         <!-- Gut Training Badge -->
-        <UBadge v-if="isGutTraining" color="primary" variant="soft">
+        <UBadge v-if="isGutSession" color="primary" variant="soft">
           {{ t('gut_session') }}
         </UBadge>
       </div>
@@ -266,8 +266,14 @@
     props.fuelingPlan?.windows?.find((w: any) => w.type === 'POST_WORKOUT')
   )
 
+  // The fuel state is that of the day. Gut training is meant for this session and needs food in it.
+  const isGutSession = computed(
+    () => Boolean(props.isGutTraining) && intraWindow.value?.targetCarbs > 0
+  )
+
   const strategyLabel = computed(() => {
-    if (props.fuelState === 3) return t.value('gut_training_active')
+    if (isGutSession.value) return t.value('gut_training_active')
+    if (props.fuelState === 3) return t.value('state_performance')
     if (props.fuelState === 2) return t.value('steady_fueling')
     if (props.fuelState === 1) return t.value('low_intensity')
     return null

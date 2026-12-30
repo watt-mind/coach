@@ -196,6 +196,8 @@ export interface SerializedFuelingWindow {
   targetSodium: number // mg
   targetKcal?: number // kcal, derived from the macro targets
   description: string
+  /** The notes of the plan that are about this window. */
+  notes?: string[]
   /** Contextual coaching line shown with the window (carb loading, hydration debt, boosts). */
   advice?: string
   label?: string

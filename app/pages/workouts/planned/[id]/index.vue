@@ -415,7 +415,9 @@
             <NutritionPrepCard
               :fueling-plan="fuelingPlan"
               :fuel-state="fuelState"
-              :is-gut-training="workout?.fuelingStrategy === 'HIGH_CARB_TEST' || fuelState === 3"
+              :is-gut-training="
+                ['HIGH_CARB', 'HIGH_CARB_TEST'].includes(workout?.fuelingStrategy ?? '')
+              "
               :workout-intensity="workout?.workIntensity"
               :duration-sec="workout?.durationSec"
               :strategy-override="workout?.fuelingStrategy || null"
@@ -1450,7 +1452,8 @@
   const initialFeedbackText = ref<string | null>(null)
   const dayNutrition = ref<any>(null)
   const nutritionSettings = ref<any>(null)
-  const workoutFuelingPlan = ref<any>(null)
+  /** `undefined` until the fueling endpoint has answered. */
+  const workoutFuelingPlan = ref<any>(undefined)
   const sportSettings = ref<any>(null)
   const settingsStaleness = ref<any>(null)
   const structureGenerationInFlight = ref(false)
@@ -1554,14 +1557,14 @@
 
   const fuelingPlan = computed(() => {
     if (isSkipped.value || isNote.value) return null
-    if (workoutFuelingPlan.value?.windows?.length) return workoutFuelingPlan.value
+    // The endpoint speaks for this session, also when it says that there is nothing to eat
+    if (workoutFuelingPlan.value !== undefined) return workoutFuelingPlan.value
 
     const dayPlan = dayNutrition.value?.fuelingPlan
     if (!dayPlan) return null
 
     const workoutId = workout.value?.id
     const windows = Array.isArray(dayPlan.windows) ? dayPlan.windows : []
-    if (!workoutId || windows.length === 0) return dayPlan
 
     // Pre/post windows can serve a whole block of back-to-back sessions, so match on the full id
     // list when the plan provides one. Matching only plannedWorkoutId drops the shared pre window
@@ -1570,7 +1573,7 @@
       const ids = Array.isArray(w?.plannedWorkoutIds) ? w.plannedWorkoutIds : []
       return ids.includes(workoutId) || w?.plannedWorkoutId === workoutId
     })
-    if (matchedWindows.length === 0) return dayPlan
+    if (matchedWindows.length === 0) return null
 
     return {
       ...dayPlan,
@@ -2806,7 +2809,7 @@
 
   /** After a change of the schedule, what is shown belongs to the old time. */
   function reloadWorkoutNutrition() {
-    workoutFuelingPlan.value = null
+    workoutFuelingPlan.value = undefined
     dayNutrition.value = null
     void fetchWorkoutNutrition()
   }
@@ -2819,7 +2822,7 @@
     if (!options.silent) {
       loading.value = true
       loadError.value = null
-      workoutFuelingPlan.value = null
+      workoutFuelingPlan.value = undefined
       dayNutrition.value = null
       nutritionSettings.value = null
     }

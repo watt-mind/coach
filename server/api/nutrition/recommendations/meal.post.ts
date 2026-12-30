@@ -111,7 +111,16 @@ export default defineEventHandler(async (event) => {
         date,
         scope: 'MEAL',
         windowType: body.windowType ?? null,
-        status: 'COMPLETED',
+        // That nothing fits is an answer too, which the model would only give again. After a request
+        // for the model alone it is none where the catalog has something.
+        OR: [
+          { status: 'COMPLETED' },
+          {
+            status: 'FAILED',
+            resultJson: { path: ['reason'], equals: 'NO_MATCH' },
+            contextJson: { path: ['skippedCatalog'], equals: false }
+          }
+        ],
         updatedAt: { gte: new Date(Date.now() - RECOMMENDATION_REUSE_MS) }
       },
       orderBy: { updatedAt: 'desc' }

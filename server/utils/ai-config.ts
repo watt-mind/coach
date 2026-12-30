@@ -1,9 +1,9 @@
 export type GeminiModel = 'flash' | 'pro'
 
-/** Deprecated model IDs mapped to their current replacements. */
+/** Model IDs that Google retired, mapped to their replacements. Saved settings can still name them. */
 export const MODEL_ALIASES = {
-  'gemini-2.5-flash': 'gemini-3.1-flash-lite-preview',
-  'gemini-3.1-flash-lite': 'gemini-3.1-flash-lite-preview',
+  'gemini-2.5-flash': 'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview': 'gemini-3.1-flash-lite',
   'gemini-3-pro-preview': 'gemini-3-flash-preview'
 } as const
 
@@ -12,7 +12,7 @@ export function resolveModelId(modelId: string): string {
 }
 
 export const MODEL_NAMES = {
-  flash: 'gemini-3.1-flash-lite-preview',
+  flash: 'gemini-3.1-flash-lite',
   pro: 'gemini-3-flash-preview'
 } as const
 
@@ -43,8 +43,8 @@ export const MODEL_LIST = [
   },
   {
     group: 'Gemini 3.1',
-    label: 'Gemini 3.1 Flash Lite (Preview)',
-    id: 'gemini-3.1-flash-lite-preview',
+    label: 'Gemini 3.1 Flash Lite',
+    id: 'gemini-3.1-flash-lite',
     version: '3.1'
   },
   {
@@ -107,7 +107,7 @@ export const PRICING = {
     premium: { input: 0.1, output: 0.4, cacheInput: 0.01 },
     cacheStorage: 1.0
   },
-  'gemini-3.1-flash-lite-preview': {
+  'gemini-3.1-flash-lite': {
     threshold: 1_000_000_000,
     base: { input: 0.25, output: 1.5, cacheInput: 0.025 },
     premium: { input: 0.25, output: 1.5, cacheInput: 0.025 },

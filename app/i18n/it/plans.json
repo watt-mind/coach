@@ -632,6 +632,7 @@
   "editor_save_structure": "Salva struttura",
   "editor_structure_updated": "Struttura del piano aggiornata",
   "editor_workouts_not_moved": "Allenamenti senza un giorno libero nella nuova settimana, che mantengono la data: {count}",
+  "editor_shorten_block_description": "Quando salvi, gli allenamenti ancora aperti generati per le settimane tolte saranno rimossi. Quelli completati, le gare e quelli aggiunti o modificati da te restano.",
   "editor_type_base": "Base",
   "editor_type_base_desc": "Costruzione della base aerobica, dell'efficienza muscolare e del metabolismo dei grassi.",
   "editor_type_build": "Costruzione",

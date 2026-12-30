@@ -11,12 +11,14 @@ type SentWeek = {
 
 export type AdjustedWeek = { isRecovery: boolean; volumeTargetMinutes?: number; tssTarget?: number }
 
+type ArchitectPlan = { isTemplate?: boolean; recoveryRhythm?: number | null; blocks: any[] }
+
 /**
- * The stored weeks whose recovery status the athlete or coach chose: those that differ from what the
+ * The coming weeks whose recovery status the athlete or coach chose: those that differ from what the
  * old rhythm gives. A plan without any recovery week never had the rhythm applied.
  */
-function chosenRecoveryWeeks(blocks: any[], oldRhythm: number) {
-  const weeks = [...blocks]
+function chosenRecoveryWeeks(plan: ArchitectPlan, oldRhythm: number, today: Date) {
+  const weeks = [...plan.blocks]
     .sort((a, b) => a.order - b.order)
     .flatMap((block) =>
       [...block.weeks]
@@ -24,15 +26,28 @@ function chosenRecoveryWeeks(blocks: any[], oldRhythm: number) {
         .map((week) => ({ week, blockType: block.type as string }))
     )
   const hasRecovery = weeks.some(({ week }) => week.isRecovery)
-  const before: ReturnType<typeof rhythmWeeks> = []
-  const chosen = new Map<string, boolean>()
-  for (const { week, blockType } of weeks) {
-    const expected = isAddedWeekRecovery({ before, recoveryRhythm: oldRhythm, blockType })
-    before.push({ isRecovery: expected, blockType })
-    const isRecovery = Boolean(week.isRecovery)
-    if (isRecovery !== expected && (isRecovery || hasRecovery)) chosen.set(week.id, isRecovery)
+  const hasBegun = (week: any) =>
+    plan.isTemplate === false && Boolean(week.startDate) && new Date(week.startDate) <= today
+  const differences = (countsFromElapsed: boolean) => {
+    const before: ReturnType<typeof rhythmWeeks> = []
+    const chosen = new Set<string>()
+    for (const { week, blockType } of weeks) {
+      const isRecovery = Boolean(week.isRecovery)
+      const expected = isAddedWeekRecovery({ before, recoveryRhythm: oldRhythm, blockType })
+      before.push({
+        isRecovery: countsFromElapsed && hasBegun(week) ? isRecovery : expected,
+        blockType
+      })
+      if (hasBegun(week)) continue
+      if (isRecovery !== expected && (isRecovery || hasRecovery)) chosen.add(week.id)
+    }
+    return chosen
   }
-  return chosen
+  // The old rhythm counts from the start of the plan, or, when it was itself a change during the
+  // plan, from the weeks as they were by then. The count that explains more weeks is the right one.
+  const fromElapsed = differences(true)
+  const fromStart = differences(false)
+  return fromStart.size < fromElapsed.size ? fromStart : fromElapsed
 }
 
 /**
@@ -41,7 +56,7 @@ function chosenRecoveryWeeks(blocks: any[], oldRhythm: number) {
  * the same save sets them.
  */
 export function applyArchitectRhythm<W extends SentWeek>(options: {
-  plan: { recoveryRhythm?: number | null; blocks: any[] }
+  plan: ArchitectPlan
   blocks: Array<{ type: string; weeks: W[] }>
   recoveryRhythm?: number
   today: Date
@@ -59,7 +74,7 @@ export function applyArchitectRhythm<W extends SentWeek>(options: {
   const stored = new Map<string, any>(
     plan.blocks.flatMap((block) => block.weeks.map((week: any) => [week.id, week]))
   )
-  const chosen = chosenRecoveryWeeks(plan.blocks, oldRhythm)
+  const chosen = chosenRecoveryWeeks(plan, oldRhythm, today)
   const sent = new Map<string, W>()
   const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000)
 

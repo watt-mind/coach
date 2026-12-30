@@ -64,6 +64,25 @@ describe('GET /api/workouts/planned/:id/fueling', () => {
     expect(fuelingPlan.dailyTotals.fuelState).toBe(3)
   })
 
+  it('takes the notes from the same windows as the targets', async () => {
+    // The ride is Train Low, but its shared pre window follows the session before it
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({
+      ...ride,
+      fuelingStrategy: 'TRAIN_LOW'
+    } as any)
+    dayPlan.mockResolvedValue({
+      plan: {
+        windows: [
+          { type: 'PRE_WORKOUT', targetCarbs: 80, plannedWorkoutIds: ['w0', 'w1'] },
+          { type: 'POST_WORKOUT', plannedWorkoutIds: ['w0', 'w1'], notes: ['More protein'] }
+        ],
+        notes: ['About another session']
+      }
+    } as any)
+
+    expect((await getFueling()).fuelingPlan.notes).toEqual(['More protein'])
+  })
+
   it('calculates a workout that its day does not count on its own', async () => {
     const dailyTotals = { fuelState: 1, carbs: 196, calories: 3418 }
     dayPlan.mockResolvedValue({ plan: { windows: [{ type: 'DAILY_BASE' }], dailyTotals } } as any)

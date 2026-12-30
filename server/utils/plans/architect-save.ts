@@ -9,6 +9,7 @@ import {
 import type { ArchitectWorkout } from './architect-workout'
 import { planRevision } from './plan-revision'
 import { planWeekday, templateWorkoutDate } from './template-dates'
+import { recalculateUpcomingWeeks } from './week-targets'
 
 type SentWorkout = ArchitectWorkout & { id?: string; dayIndex: number }
 type SentWeek = {
@@ -103,14 +104,66 @@ export function removesStoredItems(plan: any, blocks: StableBlock[]) {
   return ids(plan.blocks).some((id) => !sent.has(id))
 }
 
+/** Whether the request leaves out a workout that this version of the plan has. */
+export function leavesOutWorkouts(plan: any, blocks: StableBlock[]) {
+  const ids = (blocks: any[]): string[] =>
+    blocks.flatMap((block) =>
+      block.weeks.flatMap((week: any) => week.workouts.map((workout: any) => workout.id))
+    )
+  const sent = new Set(ids(blocks))
+  return ids(plan.blocks).some((id) => !sent.has(id))
+}
+
+/**
+ * The blocks of a request for a plan on the calendar, together with the stored workouts it leaves
+ * out of weeks that stay. Only what the athlete removed (`removedIds`) goes: another workout can be
+ * missing because its new week was removed before the save.
+ */
+export function withLeftOutWorkouts<B extends StableBlock>(
+  plan: any,
+  blocks: B[],
+  removedIds: Set<string>
+): B[] {
+  const sentIds = new Set(
+    blocks.flatMap((block) => block.weeks.flatMap((week) => week.workouts.map(({ id }) => id)))
+  )
+  const leftOut = new Map<string, any[]>(
+    plan.blocks.flatMap((block: any) =>
+      block.weeks.map((week: any) => [
+        week.id,
+        week.workouts.filter(({ id }: any) => !sentIds.has(id) && !removedIds.has(id))
+      ])
+    )
+  )
+  return blocks.map((block) => ({
+    ...block,
+    weeks: block.weeks.map((week) => {
+      const workouts = (leftOut.get(week.id ?? '') ?? []).map(
+        ({ id, weekIndex, title, description, type, durationSec, tss, category, ...stored }) => ({
+          id,
+          weekIndex,
+          title,
+          description,
+          type,
+          durationSec,
+          tss,
+          category,
+          dayIndex: planWeekday(plan, stored as any)
+        })
+      )
+      return workouts.length ? { ...week, workouts: [...week.workouts, ...workouts] } : week
+    })
+  })) as B[]
+}
+
 /** By week id, what the recovery rhythm made of the weeks that a save sent. */
 export type AdjustedWeeks = Record<
   string,
   { isRecovery: boolean; volumeTargetMinutes: number; tssTarget: number }
 >
 
-/** The editor cannot change the recovery status, so another stored one comes from the save itself. */
-export function weeksAdjustedOnSave(plan: any, blocks: StableBlock[]): AdjustedWeeks {
+/** The weeks with another recovery status than the editor knows. It cannot change the status. */
+export function weeksWithOtherStatus(plan: any, blocks: StableBlock[]): AdjustedWeeks {
   const stored = new Map<string, any>(
     plan.blocks.flatMap((block: any) => block.weeks.map((week: any) => [week.id, week]))
   )
@@ -123,6 +176,42 @@ export function weeksAdjustedOnSave(plan: any, blocks: StableBlock[]): AdjustedW
         return [[week.id, { isRecovery: Boolean(week.isRecovery), volumeTargetMinutes, tssTarget }]]
       })
     )
+  )
+}
+
+/**
+ * The targets that the recovery rhythm gave the weeks of this request, if it was saved: worked out
+ * from the request and from the recovery weeks that the plan has now.
+ */
+function targetsByRhythm(plan: any, blocks: StableBlock[], today: Date) {
+  const stored = new Map<string, any>(
+    plan.blocks.flatMap((block: any) => block.weeks.map((week: any) => [week.id, week]))
+  )
+  // The weeks of a template are all still to come.
+  const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000)
+  const dayOf = (day?: Date | null) =>
+    (plan.isTemplate === false && day && new Date(day)) || tomorrow
+  const weeks = recalculateUpcomingWeeks({
+    today,
+    recoveryRhythm: plan.recoveryRhythm || 4,
+    blocks: blocks.map((block, order) => ({
+      type: block.type,
+      order,
+      durationWeeks: block.weeks.length,
+      weeks: block.weeks.map((week, index) => ({
+        id: week.id ?? '',
+        weekNumber: index + 1,
+        startDate: dayOf(stored.get(week.id ?? '')?.startDate),
+        endDate: dayOf(stored.get(week.id ?? '')?.endDate),
+        isRecovery: Boolean(week.isRecovery),
+        volumeTargetMinutes: week.volumeTargetMinutes,
+        tssTarget: week.tssTarget
+      }))
+    })),
+    chooseRecovery: ({ id }) => Boolean(stored.get(id)?.isRecovery)
+  })
+  return new Map(
+    weeks.map(({ id, volumeTargetMinutes, tssTarget }) => [id, { volumeTargetMinutes, tssTarget }])
   )
 }
 
@@ -140,6 +229,7 @@ const PLAN_FIELDS = [
 type SentPlan = { [K in (typeof PLAN_FIELDS)[number]]?: unknown } & {
   blocks: StableBlock[]
   sendsNullLoads?: boolean
+  removedWorkoutIds?: string[]
 }
 
 export const isCompletedInPlan = (workout: any) =>
@@ -149,14 +239,23 @@ export const isCompletedInPlan = (workout: any) =>
     workout.completedWorkouts?.length
   )
 
-/** Whether the plan has everything the request asks for, as after a save whose answer got lost. */
+/** Whether the plan has everything the request asks for, so that no edit gets lost without a save. */
 export async function isPlanAlreadySaved(
   client: Prisma.TransactionClient,
   plan: any,
   userId: string,
-  request: SentPlan,
-  profiles: any[]
+  sentPlan: SentPlan,
+  profiles: any[],
+  today: Date
 ): Promise<boolean> {
+  // A save keeps what the request leaves out, also a race that it names as a generated session.
+  const request =
+    plan.isTemplate === false
+      ? {
+          ...sentPlan,
+          blocks: withLeftOutWorkouts(plan, sentPlan.blocks, new Set(sentPlan.removedWorkoutIds))
+        }
+      : sentPlan
   const storedWeeks = new Map<string, any>()
   const storedWorkouts = new Map<string, any>()
   for (const block of plan.blocks) {
@@ -166,14 +265,23 @@ export async function isPlanAlreadySaved(
     }
   }
 
-  const adjusted = weeksAdjustedOnSave(plan, request.blocks)
+  const byRhythm = targetsByRhythm(plan, request.blocks, today)
+  /** The new targets of a week whose status changed, unless the request itself set others. */
+  const adjustedTargets = (id = '') => {
+    const { volumeTargetMinutes, tssTarget } = storedWeeks.get(id) ?? {}
+    const targets = byRhythm.get(id)
+    return targets?.volumeTargetMinutes === volumeTargetMinutes && targets?.tssTarget === tssTarget
+      ? targets
+      : undefined
+  }
+
   const weeks = new Map<string, any>()
   const blocks = request.blocks.map((block) => ({
     ...block,
     weeks: block.weeks.map((week) => {
       const requested = {
         ...week,
-        ...adjusted[week.id ?? ''],
+        ...adjustedTargets(week.id),
         focus: week.focus === undefined ? storedWeeks.get(week.id ?? '')?.focus : week.focus,
         workouts: [] as any[]
       }

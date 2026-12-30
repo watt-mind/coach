@@ -146,6 +146,80 @@ describe('usePlanArchitect Composable', () => {
       expect([blockToRemove.value, draftPlan.value.blocks.length]).toEqual([null, 0])
     })
   })
+  describe('what a save says about removed sessions (CW-1630)', () => {
+    const open = { dayIndex: 0, date: '2999-01-04T00:00:00.000Z', managedBy: 'COACH_WATTS' }
+    const start = (...workouts: object[]) => {
+      const architect = usePlanArchitect('plan-123')
+      const { value: draft } = architect.draftPlan
+      draft.isTemplate = false
+      Object.assign(draft.blocks[0].weeks[0], {
+        volumeTargetMinutes: 300,
+        tssTarget: 250,
+        workouts
+      })
+      const sent = async () => {
+        await architect.savePlan()
+        const { removedWorkoutIds, removedGeneratedIds } = vi
+          .mocked(globalThis.$fetch as any)
+          .mock.calls.findLast(([url]: any) => url.endsWith('/architect'))![1].body
+        return [removedWorkoutIds, removedGeneratedIds]
+      }
+      return { ...architect, week: draft.blocks[0].weeks[0], sent }
+    }
+
+    it('names a session removed by itself, but not one that went with a new block', async () => {
+      const own = { ...open, managedBy: 'USER' }
+      const architect = start({ ...own, id: 'moved' }, { ...own, id: 'gone' }, { ...open, id: 'g' })
+      architect.addBlock()
+      const added = architect.draftPlan.value.blocks[1]
+      architect.moveWorkout('week-1', 'moved', added.weeks[0].id, 1)
+      architect.moveWorkout('week-1', 'g', added.weeks[0].id, 2)
+      architect.removeWorkout('week-1', 'gone')
+      architect.addWorkout('week-1', 3)
+      architect.removeWorkout('week-1', architect.week.workouts[0].id)
+      architect.requestBlockRemoval(added.id)
+      architect.confirmBlockRemoval()
+      expect(await architect.sent()).toEqual([['gone'], ['g']])
+      expect(architect.hasUnsavedChanges.value).toBe(false)
+    })
+
+    it('asks before a week off, which then takes only its open generated sessions along', async () => {
+      const architect = start(
+        { ...open, id: 'g' },
+        { ...open, id: 'skipped', completionStatus: 'SKIPPED' },
+        { ...open, id: 'own', managedBy: 'USER' }
+      )
+      const { week, updateWeekTarget, weekToTurnOff } = architect
+      updateWeekTarget('week-1', 'volumeTargetMinutes', 0)
+      architect.cancelWeekOff()
+      expect([week.volumeTargetMinutes, week.workouts.length]).toEqual([300, 3])
+
+      updateWeekTarget('week-1', 'volumeTargetMinutes', 0)
+      expect(weekToTurnOff.value).not.toBeNull()
+      architect.confirmWeekOff()
+      expect([week.volumeTargetMinutes, week.tssTarget]).toEqual([0, 0])
+      expect(week.workouts.map(({ id }: any) => id)).toEqual(['skipped', 'own'])
+      expect(await architect.sent()).toEqual([[], ['g']])
+    })
+
+    it('keeps the week editor open until a week off is confirmed', () => {
+      const architect = start({ ...open, id: 'g' })
+      architect.openWeekEditor('block-1', architect.week)
+      Object.assign(architect.editingWeek.value, { volumeTargetMinutes: 0, focus: 'Holiday' })
+      architect.applyWeekEditor()
+      expect([architect.isWeekEditorOpen.value, architect.week.focus]).toEqual([true, null])
+      architect.confirmWeekOff()
+      expect([architect.isWeekEditorOpen.value, architect.week.focus]).toEqual([false, 'Holiday'])
+    })
+
+    it('needs no question for a week off in a library plan', () => {
+      const architect = start({ ...open, id: 'g' })
+      architect.draftPlan.value.isTemplate = true
+      architect.updateWeekTarget('week-1', 'volumeTargetMinutes', 0)
+      expect([architect.weekToTurnOff.value, architect.week.volumeTargetMinutes]).toEqual([null, 0])
+      expect(architect.week.workouts).toHaveLength(1)
+    })
+  })
   it('keeps what the save made of the weeks when publishing fails after it', async () => {
     const { draftPlan, savePlan, hasUnsavedChanges } = usePlanArchitect('plan-123')
     const { visibility, accessState } = draftPlan.value

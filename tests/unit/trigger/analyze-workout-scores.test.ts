@@ -25,6 +25,14 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
   AbortTaskRunError: Error
 }))
+vi.mock('../../../server/utils/plans/recovery-need', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/plans/recovery-need')>()),
+  loadRecoveryState: vi.fn(async () => ({ events: [], need: null, fitness: { day: null } }))
+}))
+vi.mock('../../../server/utils/services/wellnessEventService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/services/wellnessEventService')>()),
+  getWellnessEventOverlaysForUser: vi.fn(async () => [])
+}))
 vi.mock('../../../server/utils/db', () => {
   const table = { findUnique: async () => null, findMany: async () => [] }
   return {

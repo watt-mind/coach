@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../athlete-identity'
+import { HEALTH_SAFETY_RULES } from '../coach-safety'
 import type { Prisma } from '@prisma/client'
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { prisma } from '../db'
@@ -533,7 +534,7 @@ ${formatAthleteIdentity(aiSettings)}
     5. Treat any metric shown as "N/A" as missing data, not a low or high score.
     6. Do not infer, estimate, or invent subjective scores when they are missing. If stress is "N/A", say it was not reported today.
     7. If a wellness event such as sickness, injury, travel, alcohol, or another synced context marker overlaps this date, explicitly connect it to any abnormal HRV, RHR, sleep, or readiness changes instead of treating those changes as random.
-
+    ${HEALTH_SAFETY_RULES}
     Output JSON format matching the schema.
   `
 

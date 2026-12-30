@@ -66,8 +66,103 @@ const everywhere: Array<[string, string, string]> = [
   ['Ride', '5m hard (rest 1m 60rpm)', '300s "hard" | R 60s 60rpm'],
   ['Ride', '5m rest 1m 110%', '300s 1.1 | R 60s'],
   ['Ride', '5m rest 1m 50%', '300s | R 60s 0.5'],
-  ['Rowing', '500m hard (rest 2m at 3:00/500m)', '500m "hard" | R 120s 2.7778']
+  ['Rowing', '500m hard (rest 2m at 3:00/500m)', '500m "hard" | R 120s 2.7778'],
+  // The words of a rest: around its length, with and without brackets or a target
+  ['Swim', '100m hard (rest 50m easy)', '100m "hard" | R 50m "easy"'],
+  ['Swim', '100m 1:40/100m (recovery 50m easy)', '100m 1 | R 50m "easy"'],
+  ['Swim', '100m 1:40/100m recovery 50m easy', '100m 1 | R 50m "easy"'],
+  ['Swim', '100m (rest 50m easy) 1:40/100m', '100m 1 | R 50m "easy"'],
+  ['Swim', '100m hard (50m easy recovery)', '100m "hard" | R 50m "easy"'],
+  ['Swim', '100m hard (rest, 50m kick)', '100m "hard" | R 50m "Recovery kick"'],
+  ['Swim', '100m on 2:00 (rest 50m easy)', '100m @120 | R 50m "easy"'],
+  ['Swim', '100m on 2:00 rest 50m easy', '100m @120 | R 50m "easy"'],
+  ['Swim', '100m 20s rest free', '100m "free" | R 20s'],
+  ['Run', '400m rest 90s easy', '400m | R 90s "easy"'],
+  ['Run', '400m hard recovery jog 200m', '400m "hard" | R 200m "jog"'],
+  ['Run', '400m 4:00/km with 2m of recovery', '400m 4.1667 | R 120s'],
+  ['Run', '400m (full recovery 3m) 4:00/km', '400m 4.1667 | R 180s "Recovery full"'],
+  ['Run', '400m hard 200m recovery walk', '400m "hard" | R 200m "Recovery walk"'],
+  ['Ride', '5m 110% (55% recovery 3m)', '300s 1.1 | R 180s 0.55'],
+  ['Ride', '5m 110% rest 1:30 easy', '300s 1.1 | R 90s "easy"'],
+  ['Ride', '1h (30m recovery) 80%', '3600s 0.8 | R 1800s'],
+  ['Rowing', '500m 2:00/500m (rest 250m easy)', '500m 4.1667 | R 250m "easy"']
 ]
+
+/** A hard target behind a recovery without brackets is that of the work, on either side of a cue. */
+const hardTargets = (
+  [
+    ['Ride', '8m', '2m', 'easy', '95%', '480s 0.95 | R 120s "easy"'],
+    ['Ride', '8m hard', '2m', 'easy', 'at 105%', '480s 1.05 "hard" | R 120s "easy"'],
+    ['Ride', '30s', '30s', 'easy', '200%', '30s 2 | R 30s "easy"'],
+    ['Ride', '8m', '2m', 'jog', '95% LTHR', '480s 0.95 | R 120s "jog"'],
+    ['Ride', '8m', '2m', 'easy', 'Z4', '480s 4 | R 120s "easy"'],
+    ['Ride', '8m', '2m', 'easy', 'RPE 8', '480s 8 | R 120s "easy"'],
+    ['Run', '400m', '200m', 'walk', '95% HR', '400m 0.95 | R 200m "Recovery walk"'],
+    // An easy target stays with its recovery
+    ['Ride', '8m hard', '2m', 'easy', '50%', '480s "hard" | R 120s 0.5 "easy"'],
+    ['Ride', '8m hard', '2m', 'easy', 'Z1', '480s "hard" | R 120s 1 "easy"'],
+    ['Run', '400m hard', '200m', 'jog', '6:00/km', '400m "hard" | R 200m 2.7778 "jog"']
+  ] as const
+).flatMap(([type, work, length, cue, target, expected]) =>
+  [`with ${length} recovery`, `recovery ${length}`].flatMap((rest) =>
+    [`${cue} ${target}`, `${target} ${cue}`].map((words): [string, string, string] => [
+      type,
+      `${work} ${rest} ${words}`,
+      expected
+    ])
+  )
+)
+
+// A share of the threshold pace cannot be written without the athlete's settings.
+it.each([
+  ['105% Pace', '1.05'],
+  ['Z4 Pace', '4']
+])('gives a hard pace of %s to the work', (target, value) => {
+  for (const words of [`easy ${target}`, `${target} easy`]) {
+    const line = `- 4x 400m with 200m recovery ${words}`
+    expect(short(parse('Run', line)), line).toBe(`4(400m ${value} | R 200m "easy")`)
+  }
+})
+
+it('keeps the form of a hard target, and all cues of the recovery (CW-1633)', () => {
+  const read = (rest: string) => parse('Ride', `- 4x 8m with 2m recovery ${rest}`)[0].steps
+  const power = (start: number, end: number, ramp: boolean) => ({
+    range: { start, end },
+    ramp,
+    units: '%'
+  })
+  for (const [words, expected] of [
+    ['ramp 85-95%', power(0.85, 0.95, true)],
+    ['95%-105%', power(0.95, 1.05, false)]
+  ] as const) {
+    for (const rest of [`easy ${words}`, `${words} easy`]) {
+      const [work, recovery] = read(rest)
+      expect(work, rest).toMatchObject({ type: 'Active', power: expected })
+      expect(work.name, rest).toBeFalsy()
+      expect(recovery, rest).toMatchObject({ type: 'Rest', name: 'easy' })
+      expect(recovery.power, rest).toBeUndefined()
+    }
+  }
+  expect(short(read('95% off'))).toBe('480s 0.95 | R 120s "off"')
+  expect(short(read('off 95%'))).toBe('480s 0.95 | R 120s "off"')
+  expect(short(read('walk/jog 95%'))).toBe('480s 0.95 | R 120s "Recovery walk/jog"')
+})
+
+it('leaves a range that starts easy with the recovery (CW-1633)', () => {
+  for (const range of ['50-85%', 'Z1-Z3', '60-90% HR']) {
+    for (const words of [`easy ${range}`, `${range} easy`]) {
+      const [work, recovery] = parse('Ride', `- 4x 8m hard with 2m recovery ${words}`)[0].steps
+      expect(work.power ?? work.heartRate, words).toBeUndefined()
+      expect((recovery.power ?? recovery.heartRate).range, words).toBeDefined()
+    }
+  }
+})
+
+it('leaves a hard target in brackets with the recovery', () => {
+  const read = (line: string) => short(parse('Ride', `- 4x ${line}`))
+  expect(read('8m hard (2m recovery easy 95%)')).toBe('4(480s "hard" | R 120s 0.95 "easy")')
+  expect(read('8m hard 2m recovery (easy 95%)')).toBe('4(480s "hard" | R 120s 0.95 "easy")')
+})
 
 const lines: Array<[string, string, string]> = [
   // Two rests behind one another
@@ -88,9 +183,36 @@ const lines: Array<[string, string, string]> = [
   ['Swim', '4x\n  - 100m on 2:00 pace', '4(100m "on 2:00")']
 ]
 
+it.each([
+  ['Ride', '45m easy recovery 60%', 'R 2700s 0.6 "easy recovery"'],
+  ['Run', '4x recovery jog 200m', '4(R 200m "recovery jog")'],
+  ['Run', '10m recovery from 2h', 'R 7800s "recovery from"'],
+  // A rest in front of the work it belongs to
+  ['Run', '4x rest 90s easy 400m hard', '4(400m "hard" | R 90s "easy")'],
+  ['Ride', '4x rest 90s walk 4m 110%', '4(240s 1.1 | R 90s "Recovery walk")']
+])('tells a rest from the name and the work of a line, %s %j', (type, line, expected) => {
+  expect(short(parse(type, `- ${line}`))).toBe(expected)
+})
+
+it('refuses a swim whose rest has two lengths', () => {
+  const unread = (text: string) =>
+    WorkoutParser.findUnreadIntervalLines(text, { workoutType: 'Swim' })
+  expect(unread('- 100m hard (rest 50m easy 30s)')).toEqual([1])
+  expect(unread('- 100m hard (rest 50m easy)')).toEqual([])
+})
+
+it.each(['Main set rest easy 1:00', 'Main set 0:45 easy recovery'])(
+  'keeps a rest in the name of a swim there: %s',
+  (name) => {
+    const written = write('Swim', [{ type: 'Active', distance: 100, name }])
+    expect(short(parse('Swim', written))).toBe(`100m "${name}"`)
+    expect(write('Swim', parse('Swim', written))).toBe(written)
+  }
+)
+
 describe('the text of planned steps', () => {
   const cases = [
-    ...everywhere.flatMap(([type, line, expected]) =>
+    ...[...everywhere, ...hardTargets].flatMap(([type, line, expected]) =>
       placed(line, expected).map(([text, steps]) => [type, text, steps] as const)
     ),
     ...lines
