@@ -1,5 +1,6 @@
 import { setResponseHeader } from 'h3'
 import { expect, it, vi } from 'vitest'
+import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
 import handler from '../../../../../server/api/workouts/[id]/export/gpx.get'
 
 const mocks = vi.hoisted(() => ({ streams: {} as Record<string, unknown>, title: 'Trail' }))
@@ -24,8 +25,23 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  attachStreamToWorkout: async (workout: object) => ({ ...workout, streams: mocks.streams })
+  attachStreamToWorkout: vi.fn(async (workout: object) => ({ ...workout, streams: mocks.streams }))
 }))
+
+it('adds only elevation and recording metadata to the GPS and sensor baseline', async () => {
+  mocks.streams = {
+    time: [0],
+    latlng: [[48, 19]],
+    altitude: [43],
+    extrasMeta: { recordsStart: '2026-07-01T08:01:00Z' }
+  }
+  const gpx = await (handler as any)({})
+  expect(gpx).toContain('<ele>43</ele>')
+  expect(gpx).toContain('<time>2026-07-01T08:01:00.000Z</time>')
+  expect(attachStreamToWorkout).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'w-1' }), {
+    fields: ['altitude', 'extrasMeta']
+  })
+})
 
 it('leaves out the power of a meter that was off, and keeps recorded zeros', async () => {
   mocks.streams = {

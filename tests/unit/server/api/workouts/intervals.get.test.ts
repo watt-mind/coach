@@ -197,6 +197,15 @@ describe('GET /api/workouts/[id]/intervals interval source arbitration (CW-430)'
     } as any)
   })
 
+  it('reads only the sensors and power gaps used to detect and describe intervals', async () => {
+    const { workout } = mockWorkout({ laps: [] })
+    const handler = await getHandler()
+    await handler(event() as any)
+    expect(attachStreamToWorkout).toHaveBeenCalledWith(workout, {
+      series: ['time', 'watts', 'heartrate', 'cadence', 'velocity', 'extrasMeta']
+    })
+  })
+
   it('omits full advanced arrays only by request and preserves the chart', async () => {
     const { workout, streams } = mockWorkout({ laps: [] })
     vi.mocked(attachStreamToWorkout).mockResolvedValue({

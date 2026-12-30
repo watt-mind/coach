@@ -83,10 +83,12 @@ describe('POST /api/workouts/streams limits', () => {
     expect(row.sampleSeconds.reduce((a: number, b: number) => a + b, 0)).toBe(46800)
     expect(row.sampleSeconds[1]).toBeGreaterThan(300)
   })
-  it('reads only the baseline when no optional series is asked for', async () => {
+  it('reads no route or speed for a heart rate chart', async () => {
     await call({ workoutIds: ['w-0'], keys: ['hrZoneTimes', 'heartrate', 'watts', 'time'] })
 
-    expect(mocks.streams).toHaveBeenCalledWith(['w-0'], { baselineOnly: true })
+    expect(mocks.streams).toHaveBeenCalledWith(['w-0'], {
+      series: ['hrZoneTimes', 'heartrate', 'watts', 'time']
+    })
   })
 
   it('reads the optional series that are asked for', async () => {
@@ -98,7 +100,29 @@ describe('POST /api/workouts/streams limits', () => {
   it('reads where the power meter was off for the times in power zones', async () => {
     await call({ workoutIds: ['w-0'], keys: ['powerZoneTimes'] })
 
-    expect(mocks.streams).toHaveBeenCalledWith(['w-0'], { fields: ['extrasMeta'] })
+    expect(mocks.streams).toHaveBeenCalledWith(['w-0'], {
+      series: ['powerZoneTimes', 'time', 'watts', 'extrasMeta']
+    })
+  })
+
+  it('keeps the clock and distance for mile splits without returning them', async () => {
+    mocks.findMany.mockResolvedValue([{ id: 'w-0', type: 'Run', user: { distanceUnits: 'Miles' } }])
+    const [row] = await call({ workoutIds: ['w-0'], keys: ['lapSplits'] })
+    expect(mocks.streams).toHaveBeenCalledWith(['w-0'], {
+      series: ['lapSplits', 'time', 'distance']
+    })
+    expect(row).not.toHaveProperty('time')
+    expect(row).not.toHaveProperty('distance')
+  })
+
+  it('reads only requested sensors and the inputs for the requested zones', async () => {
+    await call({
+      workoutIds: ['w-0'],
+      keys: ['cadence', 'hrZoneTimes', 'grade_smooth', 'extrasMeta']
+    })
+    expect(mocks.streams).toHaveBeenCalledWith(['w-0'], {
+      series: ['cadence', 'hrZoneTimes', 'time', 'heartrate']
+    })
   })
 
   describe('times in zones', () => {
