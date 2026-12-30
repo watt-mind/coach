@@ -19,6 +19,8 @@ import {
 import { addDraftNotes, addMessageDates } from './chat/history-notes'
 import { classifyChatSkills, expandSkillSelectionForRequest } from './chat/skills'
 import { buildTurnExecutionSkillConfig, getChatProviderOptions } from './chat/turn-executor'
+import { createModelProvider } from './ai-models'
+import { withModelForFiles } from './gemini-fallback'
 import { signChatMessages } from './chat-files'
 import { transformHistoryToCoreMessages } from './ai-history'
 import { normalizeCoreMessagesForGemini } from './chat/core-message-normalizer'
@@ -397,9 +399,7 @@ async function answerMessage(
       })
     ])
     const {
-      languageModel,
-      modelSettings,
-      modelName,
+      modelSettings: chatSettings,
       tools: preparedTools,
       systemInstruction: athleteInstruction,
       aiSettings
@@ -457,6 +457,9 @@ async function answerMessage(
       )
     )
     const normalizedMessages = normalizeCoreMessagesForGemini(coreMessages)
+    const modelSettings = withModelForFiles(chatSettings, coreMessages)
+    const modelName = modelSettings.modelId
+    const languageModel = createModelProvider()(modelName)
 
     // Generate Response
     let result

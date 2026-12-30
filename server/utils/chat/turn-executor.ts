@@ -9,6 +9,7 @@ import {
 import { cutAtCharacters } from '../../../shared/truncate-text'
 import { describeLlmUsage, getModelProvider } from '../ai-config'
 import { getLlmOperationSettings, type LlmOperationSettings } from '../ai-operation-settings'
+import { withModelForFiles } from '../gemini-fallback'
 import { getToolsWithContext } from '../ai-tools'
 import { getUserAiSettings } from '../ai-user-settings'
 import { prisma } from '../db'
@@ -1464,7 +1465,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       ensureTurnNotAborted()
       const roomMetadata = (turn.room.metadata as any) || {}
 
-      const [instructionWithMemory, opSettings, routedSkillSelection] = await Promise.all([
+      const [instructionWithMemory, chatSettings, routedSkillSelection] = await Promise.all([
         composeChatSystemInstruction({
           userId: turn.userId,
           roomId: turn.roomId,
@@ -1493,7 +1494,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         turn.createdAt
 
       const languageModel = createModelProvider()
-      const modelName = opSettings.modelId
       const allTools = getToolsWithContext(turn.userId, timezone, aiSettings, turn.roomId, {
         turnId: turn.id,
         lineageId: turn.lineageId,
@@ -1814,6 +1814,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       const coreMessages = sanitizeCoreMessagesForToolApprovals(
         await transformHistoryToCoreMessages(historyMessages)
       )
+      const opSettings = withModelForFiles(chatSettings, coreMessages)
+      const modelName = opSettings.modelId
       ensureTurnNotAborted()
       const declinedCall = approvedContinuation
         ? null

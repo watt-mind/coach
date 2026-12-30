@@ -4,6 +4,8 @@ import { z } from 'zod/v3'
 import { generateObject, type LanguageModelUsage } from 'ai'
 import { buildNoThinkingOptions, createModelProvider } from '../../utils/ai-models'
 import { getSmallJobModelId } from '../../utils/ai-operation-settings'
+import { canGptReadFile } from '../../utils/gemini-fallback'
+import { detectUploadMediaType } from '../../utils/upload-media-type'
 import { requireAuth } from '../../utils/auth-guard'
 
 import { describeLlmUsage, MODEL_NAMES } from '../../utils/ai-config'
@@ -146,11 +148,12 @@ export default defineEventHandler(async (event) => {
       promptText += `\n\nDietary constraints (allergies, intolerances, dietary profile): ${constraints.join(', ')}. Never suggest a food that conflicts with these. Describing what is already in the photo is fine; recommending more of it is not.`
     }
 
-    // GPT models can't read HEIC, the format of iPhone photos.
-    const modelId =
-      mimeType === 'image/heic'
-        ? MODEL_NAMES.flash
-        : await getSmallJobModelId(user.id, 'nutrition_photo_estimate')
+    const photo = Buffer.from(base64Data, 'base64')
+    // Apps can leave the type out or send a wrong one.
+    const mediaType = detectUploadMediaType(photo)?.mediaType ?? mimeType
+    const modelId = canGptReadFile(mediaType)
+      ? await getSmallJobModelId(user.id, 'nutrition_photo_estimate')
+      : MODEL_NAMES.flash
     const result = await generateObject({
       model: languageModel(modelId),
       providerOptions: buildNoThinkingOptions(modelId),
@@ -165,8 +168,8 @@ export default defineEventHandler(async (event) => {
             },
             {
               type: 'file',
-              data: Buffer.from(base64Data, 'base64'),
-              mediaType: mimeType
+              data: photo,
+              mediaType
             }
           ]
         }

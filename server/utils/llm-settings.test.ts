@@ -246,18 +246,29 @@ describe('LLM Settings Logic', () => {
 
       afterEach(() => vi.unstubAllEnvs())
 
-      const modelFor = async (aiConsentVersion: string | null, userId?: string) => {
-        vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiConsentVersion } as any)
+      const modelFor = async (
+        aiConsentVersion: string | null,
+        userId?: string,
+        aiConsentGranted: boolean | null = null
+      ) => {
+        vi.mocked(prisma.user.findUnique).mockResolvedValue({
+          aiConsentGranted,
+          aiConsentVersion
+        } as any)
         return (await getLlmOperationSettings(userId, 'chat', 'pro')).modelId
       }
 
       it('uses it for web athletes and for a permission that names Microsoft', async () => {
         expect(await modelFor(null, 'user1')).toBe('gpt-6-luna')
-        expect(await modelFor('2', 'user1')).toBe('gpt-6-luna')
+        expect(await modelFor('2', 'user1', true)).toBe('gpt-6-luna')
       })
 
       it('stays on Gemini when the permission names only Google', async () => {
         expect(await modelFor('1', 'user1')).toBe('gemini-3-flash-preview')
+      })
+
+      it('stays on Gemini when the athlete took the permission back', async () => {
+        expect(await modelFor('2', 'user1', false)).toBe('gemini-3-flash-preview')
       })
 
       it('stays on Gemini when the athlete is not known', async () => {

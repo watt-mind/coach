@@ -19,9 +19,11 @@ The privacy policy depends on these:
 
 - The resource is in the EU and the deployment type is DataZone, not Global.
 - Every request carries `store: false`. `ai-models.ts` sets it for all callers.
-- Data goes to Azure only when the athlete's permission covers it. `aiConsentVersion` `1` is the text of the mobile app that names only Google, so these athletes stay on Gemini, whatever the settings say. So does a call without a user id.
+- Data goes to Azure only when the athlete's permission covers it. `aiConsentVersion` `1` is the text of the mobile app that names only Google, so these athletes stay on Gemini, whatever the settings say. The same goes for an athlete who took the permission back. So does a call without a user id.
 
-Voice input, read aloud and HEIC photos always use Gemini.
+Voice input and read aloud always use Gemini. So does a meal photo or a chat with a file that GPT models can't read, such as a video or a HEIC photo.
+
+When a call has to stay on Gemini, it uses the model of the family chosen for the level: 3.1 Flash-Lite for Flash, 3 Flash for Pro.
 
 ## Compare models
 

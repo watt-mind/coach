@@ -2,6 +2,7 @@ import { resolveModelPreference } from './ai-model-access'
 import { prisma } from './db'
 import { getModelProvider, MODEL_NAMES, resolveModelId, type GeminiModel } from './ai-config'
 import { isModelConfigured } from './ai-models'
+import { withGeminiModel } from './gemini-fallback'
 
 export interface LlmOperationSettings {
   model: GeminiModel
@@ -43,14 +44,12 @@ async function withAllowedModel(
     userId && isModelConfigured(modelId)
       ? await prisma.user.findUnique({
           where: { id: userId },
-          select: { aiConsentVersion: true }
+          select: { aiConsentGranted: true, aiConsentVersion: true }
         })
       : null
-  const allowed = user && user.aiConsentVersion !== CONSENT_FOR_GOOGLE_ONLY
-  return {
-    ...settings,
-    modelId: allowed ? modelId : (MODEL_NAMES[settings.model] ?? MODEL_NAMES.flash)
-  }
+  const allowed =
+    user && user.aiConsentGranted !== false && user.aiConsentVersion !== CONSENT_FOR_GOOGLE_ONLY
+  return allowed ? { ...settings, modelId } : withGeminiModel(settings)
 }
 
 /**

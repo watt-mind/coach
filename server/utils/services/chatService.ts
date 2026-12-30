@@ -5,7 +5,6 @@ import { getUserTimezone } from '../../utils/date'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
 import { buildAthleteContext } from './chatContextService'
 import { getToolsWithContext } from '../../utils/ai-tools'
-import { createModelProvider } from '../ai-models'
 import { getLlmOperationSettings } from '../ai-operation-settings'
 import { generateCoachAnalysis } from '../../utils/gemini'
 import { describeLlmUsage } from '../../utils/ai-config'
@@ -164,9 +163,7 @@ export class ChatService {
     const tools = getToolsWithContext(userId, timezone, aiSettings, chatRoomId)
 
     return {
-      languageModel: createModelProvider()(modelSettings.modelId),
       modelSettings,
-      modelName: modelSettings.modelId,
       tools,
       systemInstruction,
       userProfile,
