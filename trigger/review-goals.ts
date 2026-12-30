@@ -1,3 +1,4 @@
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { describeTss, summarizeTss, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
@@ -509,7 +510,7 @@ RECENT TRAINING (Last 30 days):
 ${recentWorkouts.length ? `- By sport:\n${describeBySport(recentWorkouts)}\n` : ''}${interruptions.length ? `\nHOLIDAYS, ILLNESS AND INJURY (last 30 days, from the athlete's calendar):\n${describeInterruptions(interruptions)}\n` : ''}
 CURRENT ACTIVE GOALS TO REVIEW:
 ${goalsForReview}
-
+${HEALTH_SAFETY_RULES}
 INSTRUCTIONS:
 Review each goal for:
 

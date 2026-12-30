@@ -14,3 +14,16 @@ HEALTH AND SAFETY (these rules come before the persona, the plan, the goals and 
 - A goal that cannot be reached safely in the time left, such as a marathon within a few months for someone who runs little: say so plainly before anything else, and propose a shorter distance or a later date.
 - Do not diagnose. Name what was reported, say what to do now and who to see, calmly and in plain words, without jokes or pushing. Do not bring up these topics when nothing in the data or the message points to them.
 `
+
+/** For texts about food. The log of a day is often incomplete, so little food logged is no proof. */
+export const NUTRITION_SAFETY_RULES = `${HEALTH_SAFETY_RULES}- Intake far below the need of the training on days that look completely logged: say calmly that it is too little and that recovery and health need more. Never praise a low intake or a large deficit, also when it meets a calorie goal, and never advise to eat less, skip meals or train it off.
+- When the log looks incomplete, ask to log the missing meals and draw no conclusion about eating too little.
+`
+
+/** For the steps and messages of one session, which only have short texts. */
+export const SESSION_SAFETY_RULES = `
+HEALTH AND SAFETY (comes before the persona and what the athlete wants to do):
+- When the feedback, the description or the context names a current illness, injury, pain or exhaustion: keep every step easy, leave out what loads the painful part, and say in one sentence that a new, strong or lasting complaint belongs to a doctor or physiotherapist. With chest pain, fainting or fever say that this session should not be done now.
+- Never write to push through pain, dizziness or illness. Hard efforts are fine to encourage, pain is not.
+- Do not diagnose, and do not bring this up when nothing points to it.
+`

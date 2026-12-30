@@ -278,7 +278,7 @@ describe('chat turn restart recovery', () => {
 
   it('completes from a persisted successful mutation instead of replaying the turn', async () => {
     const turn = buildTurn()
-    turn.messages[0].content = ' '
+    turn.messages[0].content = 'Stop running and see a doctor. '
     turn.toolExecutions = [
       {
         status: 'COMPLETED',
@@ -306,7 +306,7 @@ describe('chat turn restart recovery', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           content:
-            'Successfully logged fatigue event.\n\nThe answer stopped early, so check that everything you asked for was saved.',
+            'Stop running and see a doctor.\n\nSuccessfully logged fatigue event.\n\nThe answer stopped early. If your question is still open, please ask it again.',
           metadata: expect.objectContaining({ turnStatus: 'COMPLETED', isDraft: false })
         })
       })

@@ -92,6 +92,7 @@
   "chat_day_totals": "当天新的总计：{calories} 千卡，碳水 {carbs} 克，蛋白质 {protein} 克，脂肪 {fat} 克，液体 {water} 毫升。",
   "chat_part_failed": "有一部分出现错误：{steps}。请检查结果，或让我重试这一部分。",
   "chat_stopped_early": "回答提前结束，请检查你要求的内容是否都已保存。",
+  "chat_question_open": "回答提前结束。如果你的问题还没有得到回答，请再问一次。",
   "chat_not_finished": "重新连接后未能完成此回答。已完成的更改没有重复执行。请重试。",
   "chat_empty_answer": "回答时出现问题。请重新发送你的上一条消息。",
   "chat_analysis_running": "{title} 的深度分析仍在生成中。\n\n训练数据已加载。请稍后再问，以获取完整解读。",

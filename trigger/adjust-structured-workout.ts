@@ -1,3 +1,4 @@
+import { SESSION_SAFETY_RULES } from '../server/utils/coach-safety'
 import {
   findAdjustedHandSetLoad,
   isTemplateSessionEdited,
@@ -980,7 +981,7 @@ ${zoneDefinitions}
 
 ${targetingBlock}
 
-${recentWorkoutsSummary ? `RECENT WORKOUTS (brief):\n${recentWorkoutsSummary}\n` : ''}`
+${recentWorkoutsSummary ? `RECENT WORKOUTS (brief):\n${recentWorkoutsSummary}\n` : ''}${SESSION_SAFETY_RULES}`
 
     const draftPrompt = `Adjust this structured ${workout.type} workout plan using the compact planning format.
 
@@ -1024,7 +1025,8 @@ OUTPUT JSON matching the schema.`
         extraInstructions: [
           params.extraInstructions,
           `USER FEEDBACK / ADJUSTMENTS:\n"${feedback}"`,
-          currentPrescription
+          currentPrescription,
+          SESSION_SAFETY_RULES
         ]
           .filter(Boolean)
           .join('\n\n')

@@ -442,7 +442,7 @@ describe('a chat turn that stops after a tool step (CW-1173)', () => {
     ['the provider fails', refusal],
     ['the provider fails in the middle of the text', [...say('I moved'), failure]],
     ['the time limit passes', ['hang']]
-  ])('confirms a saved change when %s', async (_name, lastStep) => {
+  ])('confirms a saved change when %s', async (name, lastStep) => {
     h.model = scriptedModel(callTool('update_planned_workout'), lastStep as any)
 
     await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
@@ -454,6 +454,7 @@ describe('a chat turn that stops after a tool step (CW-1173)', () => {
     })
     expect(h.drafts.at(-1)).toMatchObject({
       content:
+        (name.includes('middle') ? 'I moved\n\n' : '') +
         'update_planned_workout done.\n\nThe answer stopped early, so check that everything you asked for was saved.',
       metadata: { turnStatus: 'COMPLETED', isDraft: false, failureReason: null }
     })
@@ -900,7 +901,7 @@ describe('the answer of a chat turn with several steps (CW-1270)', () => {
       expect(h.executions).toHaveLength(1)
       expect(h.statuses.at(-1)!.status).toBe('COMPLETED')
       expect(h.drafts.at(-1)!.content).toBe(
-        'update_planned_workout done.\n\nThe answer stopped early, so check that everything you asked for was saved.'
+        'I will move both.\n\nupdate_planned_workout done.\n\nThe answer stopped early, so check that everything you asked for was saved.'
       )
     })
 

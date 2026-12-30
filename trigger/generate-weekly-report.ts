@@ -1,3 +1,4 @@
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -349,7 +350,7 @@ ${dataCutoff ? `DATA CUT-OFF: ${formatUserDate(dataCutoff, timezone, 'EEEE yyyy-
 DAILY METRICS (Recovery & Sleep):
 ${metrics.length > 0 ? buildMetricsSummary(metrics, undefined, readinessScale) : 'No recovery data available'}
 ${goalsContext}
-
+${HEALTH_SAFETY_RULES}
 ANALYSIS INSTRUCTIONS:
 Create a comprehensive weekly training analysis with these sections:
 

@@ -46,10 +46,17 @@ const MUSCLE = wordSet(
   'muscle muscles muscular left right both calf calves quad quads hamstring hamstrings glute glutes legs in my the wade waden beine den der mollet mollets cuisses en las los piernas gemelos muscolare kuit kuiten'
 )
 
-export function isHarmlessNote(note: string) {
-  if (note.length > MAX_LENGTH) return false
-  // Marks, and numbers such as "80%", stay, so that a longer text is no known note.
-  const text = note
+/** "None", "Not really", "Aucune blessure", "нет травм": an answer to the question for an injury. */
+const NOTHING =
+  '(?:none|nope|nothing|nein|nichts|nada|ninguna?|ningún|nessuna?|niente|aucune?|rien|nee|niks|нет|без)'
+const NO_COMPLAINT = new RegExp(
+  `^(?:(?:${NOTHING}|${NEGATION}|keiner|keinerlei)(?: (?:${COMPLAINT}|sérülésem|fájdalmam|panaszom|beschwerden|травмы?|болезни|боли))?(?: (?:today|now|right now|at the moment|currently|anymore|any more|at all|really|to report|heute|mehr|aktuell|derzeit))?|${NONE}(?: or ${COMPLAINT})*(?: (?:today|now|anymore|any more))?|(?:特に|怪我|けが|痛み)?(?:なし|ない)|(?:无|没有|沒有)(?:受伤|伤病|伤|疼痛)?)$`,
+  'u'
+)
+
+/** Marks, and numbers such as "80%", stay, so that a longer text is no known note. */
+const normalizeNote = (note: string) =>
+  note
     .toLowerCase()
     .trim()
     // A line break or a dash between words can start another complaint.
@@ -58,6 +65,23 @@ export function isHarmlessNote(note: string) {
     .replace(/, (?=no |without )/g, ' ')
     .replace(/[.!]+ ?$/, '')
     .trim()
+
+/** Whether an injury field that starts with a word such as "no" says that there is no injury. */
+export const deniesInjury = (note: string) =>
+  note.length <= MAX_LENGTH && NO_COMPLAINT.test(normalizeNote(note))
+
+/** Whether a note is only a severity, such as "mild", so that a comment tells what it is about. */
+export function isBareSeverity(note: string) {
+  const words = normalizeNote(note).split(' ')
+  return (
+    words.some((word) => SLIGHT.has(word)) &&
+    words.every((word) => SLIGHT.has(word) || FILLER.has(word))
+  )
+}
+
+export function isHarmlessNote(note: string) {
+  if (note.length > MAX_LENGTH) return false
+  const text = normalizeNote(note)
   if (HARMLESS.some((pattern) => pattern.test(text))) return true
   const words = text.split(' ')
   return (

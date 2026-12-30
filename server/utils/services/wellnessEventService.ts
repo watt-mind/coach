@@ -11,7 +11,7 @@ import {
   getUserTimezone
 } from '../date'
 import { isInjured } from '../proactive-alerts'
-import { isHarmlessNote } from '../wellness-notes'
+import { isBareSeverity, isHarmlessNote } from '../wellness-notes'
 import { resetAnalysesOfEvents } from '../wellness-analysis-reset'
 
 export interface WellnessEventOverlay {
@@ -138,8 +138,16 @@ function wellnessEntryEvents(entry: WellnessEntryInput) {
 
   // A grade or a bare status says no more than the label.
   const isStatus = /^\s*(\d+|injur\w*)\s*$/i.test(entry.injury!)
-  const description = (isStatus ? entry.comments : entry.injury!.trim()) || null
-  const isHarmless = isHarmlessNote(entry.injury!)
+  const comment = entry.comments?.trim()
+  // "Mild" with the comment "stress fracture in my shin": the comment is the complaint.
+  const isExplained = !!comment && isBareSeverity(entry.injury!)
+  const description =
+    (isStatus
+      ? comment
+      : isExplained
+        ? `${entry.injury!.trim()}: ${comment}`
+        : entry.injury!.trim()) || null
+  const isHarmless = !isExplained && isHarmlessNote(entry.injury!)
   return [...events, { label: WELLNESS_CATEGORY_LABELS.INJURED!, description, isHarmless }]
 }
 

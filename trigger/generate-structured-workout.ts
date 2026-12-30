@@ -1,3 +1,4 @@
+import { SESSION_SAFETY_RULES } from '../server/utils/coach-safety'
 import {
   findHandSetLoad,
   isTemplateSessionEdited,
@@ -1104,7 +1105,8 @@ ${strengthIntensityContext}
 
 ${targetingBlock}
 
-For Zone 2 workouts, target the user's defined Z2 range for this sport before generic percentages.`
+For Zone 2 workouts, target the user's defined Z2 range for this sport before generic percentages.
+${SESSION_SAFETY_RULES}`
 
     const draftPrompt =
       generatorMode === 'draft_json_v1'
@@ -1298,8 +1300,7 @@ OUTPUT JSON matching the schema.`
             reason: strengthValidation.reason ?? 'Strength validation failed',
             previousDraft: lastAiOutputForRetry,
             generatorMode,
-            extraInstructions:
-              "Return native strength 'blocks' with exercise 'steps' and per-set 'setRows'. Loaded lifts must use real sets/reps/load."
+            extraInstructions: `Return native strength 'blocks' with exercise 'steps' and per-set 'setRows'. Loaded lifts must use real sets/reps/load.\n${SESSION_SAFETY_RULES}`
           })
           logStage('strength-validation-retry-requested', {
             attempt,
@@ -1406,7 +1407,8 @@ OUTPUT JSON matching the schema.`
           'durationBounds' in coverageValidation && coverageValidation.durationBounds
             ? buildDurationRetryFeedback(coverageValidation.durationBounds)
             : null,
-          swimCoverageFeedback
+          swimCoverageFeedback,
+          SESSION_SAFETY_RULES
         ]
           .filter(Boolean)
           .join('\n')

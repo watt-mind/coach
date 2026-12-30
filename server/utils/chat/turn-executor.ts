@@ -72,7 +72,7 @@ import {
 } from './answer-texts'
 import { findServerMessage } from '../../../shared/server-messages'
 import { loadWarningReasons } from '../plans/load-warning'
-import { findSavedChange, UNCERTAIN_CHANGE_MESSAGE } from './uncertain-changes'
+import { findSavedChange, UNCERTAIN_CHANGE_MESSAGE, withConfirmation } from './uncertain-changes'
 import {
   classifyChatSkills,
   composeSkillInstructions,
@@ -2789,7 +2789,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             : terminalFailureReason ||
               (error?.name === 'AbortError' ? 'Turn aborted.' : TURN_FAILED_MESSAGE)
         if (savedChange?.confirmation) {
-          assistantText = savedChange.confirmation
+          assistantText = withConfirmation(assistantText, savedChange.confirmation)
         } else if (refusedApprovalText && !assistantText.trim()) {
           assistantText = refusedApprovalText
         }

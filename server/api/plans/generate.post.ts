@@ -15,7 +15,7 @@ defineRouteMeta({
             type: 'object',
             properties: {
               startDate: { type: 'string', format: 'date-time' },
-              days: { type: 'integer', default: 7 }
+              days: { type: 'integer', default: 7, minimum: 1, maximum: 28 }
             }
           }
         }
@@ -42,6 +42,9 @@ defineRouteMeta({
   }
 })
 
+/** Longer than this is a training plan, not a week. */
+const MAX_DAYS = 28
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -56,7 +59,10 @@ export default defineEventHandler(async (event) => {
   const body = (await readBody(event)) ?? {}
 
   // Default to 7 days if not specified
-  const daysToPlan = body.days || 7
+  const daysToPlan = Number(body.days || 7)
+  if (!Number.isInteger(daysToPlan) || daysToPlan < 1 || daysToPlan > MAX_DAYS) {
+    throw createError({ statusCode: 400, message: `days must be from 1 to ${MAX_DAYS}` })
+  }
   const startDate = body.startDate ? new Date(body.startDate) : new Date()
 
   // Trigger the plan generation job with per-user concurrency
