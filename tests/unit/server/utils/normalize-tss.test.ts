@@ -53,7 +53,9 @@ vi.mock('../../../../server/utils/db', () => ({
         date: new Date('2024-05-01T00:00:00Z'),
         ...state.loads
       })),
-      update: vi.fn()
+      update: vi.fn(),
+      count: vi.fn(async () => 0),
+      findFirst: vi.fn(async () => null)
     },
     user: { findUnique: vi.fn(async () => ({ ftp: null, maxHr: 190, restingHr: 50 })) }
   }
@@ -147,6 +149,26 @@ describe('normalizeTSS estimate from the duration', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ maxHr } as any)
     expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({ tss, source: 'estimated' })
   })
+
+  it.each([
+    [19, 204, 64, undefined],
+    [20, 204, 56, 2],
+    [250, 204, 56, 5],
+    [250, 181, 64, 5]
+  ])(
+    'takes the peak that %i workouts reach repeatedly, %i, only if it is above 190: %i',
+    async (count, maxHr, tss, skip) => {
+      state.loads = { type: 'Ride', averageHr: 152 }
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ maxHr: null } as any)
+      vi.mocked(prisma.workout.findFirst).mockClear()
+      vi.mocked(prisma.workout.count).mockResolvedValueOnce(count)
+      if (skip !== undefined) {
+        vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({ maxHr } as any)
+      }
+      expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({ tss, source: 'estimated' })
+      expect(vi.mocked(prisma.workout.findFirst).mock.calls[0]?.[0]?.skip).toBe(skip)
+    }
+  )
 })
 
 describe('normalizeTSS with the effort score of Strava (CW-1408)', () => {
