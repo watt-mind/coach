@@ -41,6 +41,8 @@ export interface RecentTraining {
   weeklyMinutes: number
   weeklyTss: number
   longestRunMinutes: number
+  /** The best four weeks in a row of the last twelve, when those had more. */
+  usualWeeklyMinutes?: number
   /** Only after a break: what the next week of a plan may hold, and what a week had before it. */
   comeback?: { minutes: number; usualMinutes: number }
 }
@@ -95,11 +97,20 @@ export async function loadRecentTraining(
   }
   // Like the start of a new plan, which counts every walk, so that a new plan is never eased.
   const comeback = await findComeback(userId, now, weeklyTraining, allMinutes / 4)
+  const usualWeeklyMinutes = Math.max(
+    ...Array.from(
+      { length: KNOWN_WEEKS - USUAL_WEEKS + 1 },
+      (_, from) =>
+        weeklyTraining.slice(from, from + USUAL_WEEKS).reduce((sum, week) => sum + week, 0) /
+        USUAL_WEEKS
+    )
+  )
   return {
     weeklyMinutes: minutes / weeks,
     weeklyTss: tss / weeks,
     longestRunMinutes: Math.round(longestRunMinutes),
-    ...(comeback && { comeback })
+    ...(comeback && { comeback }),
+    ...(usualWeeklyMinutes > minutes / weeks && { usualWeeklyMinutes })
   }
 }
 

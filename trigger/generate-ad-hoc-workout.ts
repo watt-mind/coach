@@ -1,5 +1,6 @@
 import { recordedSleepHours } from '../server/utils/wellness-edits'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -292,6 +293,7 @@ export async function runGenerateAdHocWorkout(
     GOAL:
     ${goalPrompt}
     
+    ${HEALTH_SAFETY_RULES}
     COACHING RULES:
     - The workout must have one clear physiological objective (recovery, aerobic endurance, tempo, threshold, VO2, neuromuscular).
     - Match stimulus to readiness: lower risk and lower dose when recovery is poor.

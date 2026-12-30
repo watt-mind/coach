@@ -173,6 +173,69 @@ it('removes only the generated open sessions of a removed block', async () => {
   await expect(save({ ...plan, name: 'Other' })).rejects.toMatchObject({ statusCode: 409 })
 })
 
+it('lets a page from before the release remove what holds no session (CW-1633)', async () => {
+  const { removedWorkoutIds: _none, ...older } = await load()
+  await prisma.plannedWorkout.updateMany({
+    where: { trainingWeek: { blockId: 'last' } },
+    data: { trainingWeekId: null }
+  })
+  const { revision, blocks } = await load()
+  blocks.pop()
+  blocks[1].name = 'Build'
+  await save({ ...older, revision, blocks })
+  expect(await prisma.trainingBlock.findMany({ orderBy: { order: 'asc' } })).toMatchObject([
+    { name: 'begun' },
+    { name: 'Build' }
+  ])
+})
+
+it('opens a skipped session only when the athlete moves it, not with its week (CW-1633)', async () => {
+  const skipped = { trainingWeekId: 'last-1', completionStatus: 'SKIPPED' }
+  await prisma.plannedWorkout.update({ where: { id: 'later' }, data: skipped })
+  await prisma.plannedWorkout.updateMany({
+    where: { id: { in: ['done', 'own'] } },
+    data: { trainingWeekId: 'last-1', date: inDays(27) }
+  })
+  await prisma.workout.create({
+    data: {
+      userId,
+      externalId: 'ridden',
+      source: 'manual',
+      title: 'Ridden',
+      type: 'Ride',
+      date: inDays(27),
+      durationSec: 3600,
+      plannedWorkoutId: 'own'
+    }
+  })
+  const waiting = { userId, entityType: 'planned_workout', entityId: 'later', operation: 'CREATE' }
+  await prisma.syncQueue.create({
+    data: { ...waiting, status: 'PENDING', attempts: 3, payload: {} }
+  })
+  const later = async () => {
+    const { date, completionStatus } = await prisma.plannedWorkout.findUniqueOrThrow({
+      where: { id: 'later' }
+    })
+    const { attempts } = await prisma.syncQueue.findFirstOrThrow({ where: waiting })
+    return { day: daysAhead(date), completionStatus, attempts }
+  }
+
+  const plan = await load()
+  plan.blocks.splice(1, 1)
+  await save(plan)
+  expect(await later()).toEqual({ day: 12, completionStatus: 'SKIPPED', attempts: 3 })
+  // One marked as done and one with an activity stay on their day.
+  expect(await calendar()).toMatchObject({ done: 27, own: 27 })
+
+  const moved = await load()
+  const session = moved.blocks
+    .flatMap((block: any) => block.weeks.flatMap((week: any) => week.workouts))
+    .find((workout: any) => workout.id === 'later')
+  session.dayIndex = (session.dayIndex + 1) % 7
+  await save(moved)
+  expect(await later()).toMatchObject({ completionStatus: 'PENDING', attempts: 0 })
+})
+
 it('recognizes a repeated save whose weeks the recovery rhythm adjusted', async () => {
   const plan = await load()
   plan.blocks[2].weeks.push({

@@ -1,7 +1,7 @@
 import { generateObject } from 'ai'
 import { createGeminiProvider } from '../gemini-provider'
 import { z } from 'zod/v3'
-import { calculateLlmCost } from '../ai-config'
+import { calculateLlmCost, MODEL_NAMES } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
 import { prisma } from '../db'
 import { shortenText } from '../llm-text-limits'
@@ -139,7 +139,7 @@ type ComposeSkillInstructionsContext = {
   approvalToolNames?: string[]
 }
 
-const ROUTER_MODEL_ID = 'gemini-3.1-flash-lite-preview'
+const ROUTER_MODEL_ID = MODEL_NAMES.flash
 const ROUTER_TIMEOUT_MS = 15_000
 const ROUTER_CONFIDENCE_THRESHOLD = 0.55
 
@@ -456,10 +456,11 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
   wellness: {
     id: 'wellness',
     description:
-      'Wellness and recovery workflows: inspect recovery metrics, save daily values such as sleep, resting heart rate or stress, log symptoms or wellness events, and manage wellness history.',
+      'Wellness and recovery workflows: inspect recovery metrics, save daily values such as sleep, body weight, resting heart rate or stress, log symptoms or wellness events, and manage wellness history.',
     toolNames: [
       'get_wellness_metrics',
       'update_daily_wellness',
+      'update_user_profile',
       'record_wellness_event',
       'get_wellness_events',
       'update_wellness_event',
@@ -469,6 +470,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 
 - Use wellness tools for recovery, sleep, soreness, fatigue, symptoms, and subjective wellness logging.
 - When the user gives a value for a day, such as hours slept, resting heart rate, HRV, or a rating of mood, motivation, fatigue, soreness or stress, save it with update_daily_wellness. Use record_wellness_event for symptoms, illness, injuries and notes.
+- When the user gives a body weight, save it with update_user_profile, with effective_date when it is from another day. Pass only the weight and its unit with it, unless the user asks for a change of other profile values. When one message names several values, days or activities, save each of them, and name anything that was not saved.
 - When the user wants to log, update, or delete a wellness event, call the relevant wellness tool instead of only acknowledging the request.
 - If the target event is discoverable from recent wellness history, inspect it with tools before asking the user to restate details.
 - For recovery questions, prefer fetching wellness metrics before interpreting how the athlete is doing.
@@ -477,6 +479,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
     contextFlags: ['wellness', 'time', 'date_context'],
     approvalToolNames: [
       'update_daily_wellness',
+      'update_user_profile',
       'record_wellness_event',
       'update_wellness_event',
       'delete_wellness_event'
@@ -1035,7 +1038,7 @@ Rules:
 - Use "availability" for schedule slots, training availability, gym access, or day constraints.
 - Use "goals" to list, create or change tracked goals, races and other events, also when a race moves to another date.
 - Use "recommendations" for workout recommendations or recommendation details, and when the user accepts a recommendation that was shown.
-- Use "wellness" for recovery metrics, saving daily values such as sleep, resting heart rate, mood or stress, symptom logging, sleep, soreness, fatigue, or wellness history.
+- Use "wellness" for recovery metrics, saving daily values such as sleep, body weight, resting heart rate, mood or stress, symptom logging, sleep, soreness, fatigue, or wellness history.
 - Use "analysis" for training-load analysis, forecasting, explicit math, pace/zones calculations, or charts.
 - Use "nutrition" for meal, hydration, fueling, or nutrition-log requests.
 - Use "memory" when the user explicitly asks to remember, forget, review, or update saved memory. A goal or race that they want to set or change is "goals", not "memory".

@@ -2,6 +2,17 @@ import './init'
 import { withPlanOfLeg } from '../server/utils/plan-leg'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
+import { calendarDaysBetween } from '../shared/event-dates'
+import {
+  formatFitness,
+  formatHealthEvents,
+  loadRecoveryState
+} from '../server/utils/plans/recovery-need'
+import {
+  formatWellnessEventsForPrompt,
+  getWellnessEventOverlaysForUser,
+  type WellnessEventOverlay
+} from '../server/utils/services/wellnessEventService'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -59,6 +70,19 @@ export {
   normalizeRunningCadence
 } from '../server/utils/services/workout-analysis-prompt'
 export type { StructuredAnalysis } from '../server/utils/services/workout-analysis-prompt'
+
+/** An analysis can be shared, so it only gets that the athlete was ill or hurt, and when. */
+const withoutDetails = (events: WellnessEventOverlay[]) =>
+  events
+    .filter(({ kind, isHarmless }) => !isHarmless && (kind === 'sick' || kind === 'injured'))
+    .map((event) => ({
+      ...event,
+      label: event.kind === 'sick' ? 'Ill' : 'Injury or pain',
+      description: null
+    }))
+
+/** For so many days, the advice of an analysis is about training that is still to come. */
+const CURRENT_STATE_DAYS = 14
 
 export const analyzeWorkoutTask = task({
   id: 'analyze-workout',
@@ -125,7 +149,8 @@ export const analyzeWorkoutTask = task({
       const workoutLocalDate = formatUserDate(workout.date, timezone, 'yyyy-MM-dd')
 
       // Fetch the athlete and their recent symptoms
-      const [user, recentJourneyEvents] = await Promise.all([
+      const workoutDay = new Date(workoutLocalDate)
+      const [user, recentJourneyEvents, healthEvents] = await Promise.all([
         prisma.user.findUnique({
           where: { id: workout.userId },
           select: {
@@ -162,6 +187,10 @@ export const analyzeWorkoutTask = task({
             severity: true,
             description: true
           }
+        }),
+        getWellnessEventOverlaysForUser(workout.userId, {
+          startDate: new Date(workoutDay.getTime() - 7 * 24 * 60 * 60 * 1000),
+          endDate: workoutDay
         })
       ])
       if (user)
@@ -300,6 +329,19 @@ export const analyzeWorkoutTask = task({
         }
       })
 
+      // The advice is read today: what came after the workout counts for it, unless it is long past.
+      let currentState = ''
+      if (calendarDaysBetween(workoutLocalDate, todayLocalDate) <= CURRENT_STATE_DAYS) {
+        // The analysis can do without it.
+        const state = await loadRecoveryState(workout.userId, { timezone, firstDay: today }).catch(
+          (error) => logger.warn('No current state for the workout analysis', { workoutId, error })
+        )
+        if (state) {
+          const events = formatHealthEvents(withoutDetails(state.events), timezone)
+          currentState = `${formatFitness(state.fitness)}\n${events}`.trim()
+        }
+      }
+
       // Generate the prompt
       const prompt = buildWorkoutAnalysisPrompt(
         workoutData,
@@ -323,7 +365,13 @@ export const analyzeWorkoutTask = task({
         workout.plannedWorkout,
         analysisFactsV2,
         {
-          symptoms: recentJourneyEvents
+          currentState,
+          symptoms: recentJourneyEvents,
+          healthEvents: formatWellnessEventsForPrompt(
+            withoutDetails(healthEvents),
+            timezone,
+            'ILLNESS, INJURY AND OTHER EVENTS (the workout day and the 7 days before)'
+          )
         }
       )
 

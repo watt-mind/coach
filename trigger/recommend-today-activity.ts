@@ -5,6 +5,7 @@ import {
   dailyRecommendationCopy,
   dailyRecommendationLocale
 } from '../server/utils/daily-recommendation-i18n'
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -1145,7 +1146,7 @@ ${eventsContext}
 ${metricsContext}
 ${buildCalendarSourceOfTruthPrompt([...plannedWorkouts, ...futureWorkouts])}
 ${primaryPlannedWorkout ? '' : NOTHING_PLANNED_PROMPT_BLOCK}
-${ATHLETE_AUTONOMY_PROMPT_BLOCK}
+${ATHLETE_AUTONOMY_PROMPT_BLOCK}${HEALTH_SAFETY_RULES}
 
 TODAY'S RECOVERY METRICS:
 ${
