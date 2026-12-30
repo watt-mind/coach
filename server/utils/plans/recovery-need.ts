@@ -39,6 +39,8 @@ export interface RecoveryNeed {
   reason: string
   /** How much of the usual week is fine now. */
   share: number
+  /** Whether a week with nothing but rest is a full answer. */
+  isRestFine: boolean
 }
 
 type Fitness = Pick<
@@ -58,7 +60,8 @@ export function findRecoveryNeed(input: {
   const { events, fitness, today, firstDay } = input
   const isRecent = ({ endDate }: WellnessEventOverlay) =>
     daysBetween(endDate, firstDay) <= RETURN_DAYS
-  const isSerious = ({ kind, source, label, startDate }: WellnessEventOverlay) => {
+  const isSerious = ({ kind, source, label, startDate, isHarmless }: WellnessEventOverlay) => {
+    if (isHarmless) return false
     // An injury noted on every day for two weeks is known, and the training is around it by now.
     if (kind === 'injured' && source === 'wellness_tag')
       return daysBetween(startDate, today) < EVENT_DAYS - 1
@@ -70,22 +73,24 @@ export function findRecoveryNeed(input: {
   const has = (kind: string) =>
     events.some((event) => event.kind === kind && isRecent(event) && isSerious(event))
   const needs: RecoveryNeed[] = []
-  if (has('sick')) needs.push({ reason: 'a recent illness', share: 0.6 })
-  if (has('injured')) needs.push({ reason: 'a recent injury or pain', share: 0.7 })
+  if (has('sick')) needs.push({ reason: 'a recent illness', share: 0.6, isRestFine: true })
+  if (has('injured'))
+    needs.push({ reason: 'a recent injury or pain', share: 0.7, isRestFine: true })
   if (input.hasKnownFitness && daysBetween(today, firstDay) <= FATIGUE_DAYS) {
     // One hard day is gone after a night or two, so what counts is the form after rest until then.
     const days = Math.max(1, daysBetween(today, firstDay))
     const ctl = fitness.ctl * Math.exp(-days / 42)
     const atl = fitness.atl * Math.exp(-days / 7)
     if (ctl - atl <= -25 && atl > ctl * MIN_FATIGUE_RATIO) {
-      if (fitness.tsb <= -40) needs.push({ reason: 'severe fatigue', share: 0.5 })
-      else needs.push({ reason: 'high fatigue', share: 0.7 })
+      if (fitness.tsb <= -40) needs.push({ reason: 'severe fatigue', share: 0.5, isRestFine: true })
+      else needs.push({ reason: 'high fatigue', share: 0.7, isRestFine: false })
     }
   }
   if (!needs.length) return null
   return {
     reason: needs.map(({ reason }) => reason).join(' and '),
-    share: Math.min(...needs.map(({ share }) => share))
+    share: Math.min(...needs.map(({ share }) => share)),
+    isRestFine: needs.some(({ isRestFine }) => isRestFine)
   }
 }
 
@@ -135,6 +140,12 @@ export function formatFitness(fitness: Fitness) {
   const { ctl, atl, tsb, formStatus } = fitness
   return `- Fitness (CTL) ${ctl.toFixed(1)}, fatigue (ATL) ${atl.toFixed(1)}, form (TSB) ${tsb.toFixed(1)} on ${formatDateUTC(fitness.day)}: ${formStatus.description}`
 }
+
+/** For the prompt: how little is still a good answer. */
+export const formatLeast = ({ isRestFine }: RecoveryNeed) =>
+  isRestFine
+    ? 'less, or only rest, is a good answer'
+    : 'less is a good answer, but keep some easy sessions'
 
 /** The last weeks can be light already, for the same reason. */
 const usualMinutes = (recent: RecentTraining) =>
