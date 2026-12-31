@@ -29,6 +29,7 @@ const emails: Record<string, Record<string, unknown>> = {
   Welcome: {},
   OnboardingDripDay2: {},
   OnboardingDripDay7: {},
+  ProductNews: {},
   WorkoutReceived: {
     workoutId: 'workout-1',
     workoutTitle: 'Tempo',

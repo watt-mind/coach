@@ -195,5 +195,23 @@
     "next_drift": "A következő edzésre: az első harmadot kezdd 3–5%-kal könnyebben, és edzés közben kezdj korábban frissíteni, hogy kisebb legyen a végén a drift.",
     "next_steady": "A következő edzésre: az első felét tartsd egyenletesen, a végén pedig egy rövid, kontrollált fokozás jöjjön.",
     "next_hard": "A következő edzésedhez: figyeld meg, hogy érzed magad, mielőtt újra keményen edzel."
+  },
+  "ProductNews": {
+    "preview": "Mit dolgoztunk át, és mit jelent ez az új szezonodban.",
+    "heading": "A Coach Watts készen áll a 2027-es évedre",
+    "intro": "Boldog új évet! Az elmúlt hetekben a Coach Watts nagy részét átdolgoztuk, hogy minden készen álljon, amikor elkezded az új szezont. Ezek az újdonságok:",
+    "appTitle": "Átláthatóbb alkalmazás",
+    "appText": "A Ma oldal az edzéseddel vagy az edződ tanácsával kezdődik, és azt is mutatja, mennyire vagy kipihent. A naptár és az edzés oldala új külsőt kapott, és az oldalak gyorsabban töltődnek be.",
+    "planTitle": "Tervek, amelyek igazodnak hozzád",
+    "planText": "Ha kimarad egy fontos edzés, vagy megbetegszel, javaslatot kapsz a terved módosítására. Te döntöd el, hogy elfogadod-e.",
+    "breakTitle": "Könnyebb visszatérés",
+    "breakText": "Kihagyás után a létrehozott edzéshetek könnyebben indulnak, és lépésről lépésre épülnek fel.",
+    "raceTitle": "Terv a versenyedhez",
+    "raceText": "Nézd meg, hogyan oszd be az erődet és hogyan frissíts. Ha hozzáadod a pálya GPX-fájlját, az emelkedőket is látod.",
+    "weekTitle": "Egy egész hét az edződtől",
+    "weekText": "Kérj edzéshetet a csevegésben. Mielőtt bármi mentésre kerülne, látod, mi változna.",
+    "outro": "A Coach Watts most már tíz nyelven is elérhető. Nyisd meg, és tervezd meg az év első hetét.",
+    "action": "Coach Watts megnyitása",
+    "closing": "Egészséges és erős évet kíván\na Coach Watts csapata"
   }
 }

@@ -158,6 +158,15 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     utmCampaign: 'product_announcement',
     utmMedium: 'marketing'
   },
+  ProductNews: {
+    templateKey: 'ProductNews',
+    defaultSubject: 'Coach Watts is ready for your 2027',
+    audience: 'MARKETING',
+    preferenceKey: 'productUpdates',
+    requiredProps: [],
+    utmCampaign: 'product_news_2027_01',
+    utmMedium: 'marketing'
+  },
   OnboardingDripDay2: {
     templateKey: 'OnboardingDripDay2',
     defaultSubject: 'Connect your training apps',

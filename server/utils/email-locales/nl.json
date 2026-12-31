@@ -195,5 +195,23 @@
     "next_drift": "Voor de volgende training: begin het eerste derde 3-5% rustiger en begin onderweg eerder met eten om de drift aan het eind te beperken.",
     "next_steady": "Voor de volgende training: houd de eerste helft gelijkmatig en sluit af met een korte, beheerste opbouw.",
     "next_hard": "Voor je volgende training: ga na hoe je je voelt voordat je weer zwaar traint."
+  },
+  "ProductNews": {
+    "preview": "Wat we hebben vernieuwd en wat dat betekent voor je nieuwe seizoen.",
+    "heading": "Coach Watts is klaar voor jouw 2027",
+    "intro": "Gelukkig nieuwjaar! De afgelopen weken hebben we grote delen van Coach Watts vernieuwd, zodat alles klaar is als je nieuwe seizoen begint. Dit is er nieuw:",
+    "appTitle": "Een overzichtelijkere app",
+    "appText": "Vandaag opent met je training of het advies van je coach, en hoe hersteld je bent. De kalender en de trainingspagina hebben een nieuw ontwerp en pagina’s laden sneller.",
+    "planTitle": "Schema’s die meebewegen",
+    "planText": "Als je een belangrijke training mist of ziek wordt, krijg je een voorstel om je schema aan te passen. Jij bepaalt of je het overneemt.",
+    "breakTitle": "Makkelijker weer beginnen",
+    "breakText": "Na een pauze beginnen gemaakte trainingsweken lichter en bouwen ze stap voor stap op.",
+    "raceTitle": "Een plan voor je wedstrijd",
+    "raceText": "Bekijk hoe je je krachten verdeelt en wat je eet en drinkt. Voeg het GPX-bestand van het parcours toe om ook de klimmen te zien.",
+    "weekTitle": "Een hele week van je coach",
+    "weekText": "Vraag in de chat om een trainingsweek. Je ziet wat er zou veranderen voordat er iets wordt opgeslagen.",
+    "outro": "Coach Watts spreekt nu ook tien talen. Open de app en plan je eerste week van het jaar.",
+    "action": "Coach Watts openen",
+    "closing": "Een gezond en sterk jaar gewenst,\nHet team van Coach Watts"
   }
 }

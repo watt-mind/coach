@@ -64,6 +64,7 @@ Each file directly in `app/emails` is one email. The shared parts are in `app/em
 ### 4. Marketing & Announcements (Marketing)
 
 - **Marketing Broadcasts**: Sent via `POST /api/admin/email-deliveries/broadcast`. Enforces opt-in verification (`marketing: true`, `globalUnsubscribe: false`), suppression check, and includes standard HMAC unsubscribe footers. Uses `MarketingBroadcast` template.
+- **Product news**: `ProductNews`, in all ten languages, to everyone who has not switched off product updates. Sent in batches with `pnpm cw:cli email product-news` inside the app container: without options it only counts, `--test-user <id>` sends one to that account, `--send --limit <n>` sends the next batch. Athletes with a delivered email come first, the most recently active before the others. Nobody gets it twice, and it refuses to go on after a spam complaint or when 2% of the emails bounced.
 
 ## Compliance & Security
 
@@ -98,7 +99,7 @@ Users can manage their experience in **Settings > Profile > Communication**:
 | `onboarding`       | Onboarding Sequence           | `Welcome`, `OnboardingDripDay2`, `OnboardingDripDay7`                              | ENGAGEMENT (Opt-in)       |
 | `billing`          | Subscription & Billing        | `PaymentFailed`, `PaymentSucceeded`, `SubscriptionCanceled`, `SubscriptionStarted` | TRANSACTIONAL (Required)  |
 | `planUpdates`      | Plan Updates                  | _(Sender in development)_                                                          | ENGAGEMENT (Opt-in)       |
-| `productUpdates`   | Product Updates               | _(Sender in development)_                                                          | ENGAGEMENT (Opt-in)       |
+| `productUpdates`   | Product Updates               | `ProductNews` (`cw:cli email product-news`)                                        | MARKETING (Opt-in)        |
 | `marketing`        | Marketing & News              | Broadcast emails (`/api/admin/email-deliveries/broadcast`)                         | ENGAGEMENT (Opt-out)      |
 
 ## Developer CLI Commands
