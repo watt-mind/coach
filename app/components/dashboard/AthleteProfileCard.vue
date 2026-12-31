@@ -85,11 +85,18 @@
     <!-- Actual profile data -->
     <div v-else-if="userStore?.profile" class="flex-grow divide-y divide-default">
       <!-- Profile Info Card - Clickable -->
-      <NuxtLink
+      <!-- The link covers the section instead of holding the edit links: a link in a link is
+           taken apart by the browser. -->
+      <div
         v-if="getVisibleMetrics('profileInfo').length"
-        to="/profile/athlete"
+        class="relative"
         :class="profileModuleClass"
       >
+        <NuxtLink
+          to="/profile/athlete"
+          class="absolute inset-0"
+          :aria-label="t('athlete_profile_header')"
+        />
         <div class="space-y-2">
           <div
             v-for="metric in getVisibleMetrics('profileInfo')"
@@ -117,8 +124,7 @@
                   color="neutral"
                   variant="outline"
                   size="xs"
-                  class="-my-1"
-                  @click.stop
+                  class="relative z-10 -my-1"
                 />
               </template>
               <template v-else-if="metric.key === 'restingHr'">
@@ -134,8 +140,7 @@
                   color="neutral"
                   variant="outline"
                   size="xs"
-                  class="-my-1"
-                  @click.stop
+                  class="relative z-10 -my-1"
                 />
               </template>
               <template v-else-if="metric.key === 'lthr'">
@@ -151,8 +156,7 @@
                   color="neutral"
                   variant="outline"
                   size="xs"
-                  class="-my-1"
-                  @click.stop
+                  class="relative z-10 -my-1"
                 />
               </template>
               <template v-else-if="metric.key === 'age'">
@@ -169,7 +173,7 @@
             </div>
           </div>
         </div>
-      </NuxtLink>
+      </div>
 
       <!-- Training Load & Form Section -->
       <button
@@ -255,11 +259,14 @@
       </button>
 
       <!-- Performance Section - Clickable -->
-      <NuxtLink to="/performance" :class="profileModuleClass">
+      <div class="relative" :class="profileModuleClass">
         <div class="flex items-center justify-between mb-3">
-          <p class="text-sm font-semibold text-highlighted">
+          <NuxtLink
+            to="/performance"
+            class="text-sm font-semibold text-highlighted after:absolute after:inset-0"
+          >
             {{ t('athlete_profile_core_performance') }}
-          </p>
+          </NuxtLink>
           <UIcon
             name="i-ph-caret-right-bold"
             class="size-4 text-dimmed group-hover:text-primary transition-colors"
@@ -289,8 +296,7 @@
                     color="neutral"
                     variant="outline"
                     size="xs"
-                    class="-my-1"
-                    @click.stop
+                    class="relative z-10 -my-1"
                   />
                 </template>
                 <template v-else-if="metric.key === 'rideFtp'">
@@ -336,8 +342,7 @@
                     color="neutral"
                     variant="outline"
                     size="xs"
-                    class="-my-1"
-                    @click.stop
+                    class="relative z-10 -my-1"
                   />
                 </template>
                 <template v-else-if="metric.key === 'wKg'">
@@ -352,8 +357,7 @@
                     color="neutral"
                     variant="outline"
                     size="xs"
-                    class="-my-1"
-                    @click.stop
+                    class="relative z-10 -my-1"
                   />
                 </template>
                 <template v-else-if="metric.key === 'wPrime'">
@@ -415,7 +419,7 @@
             </div>
           </div>
         </div>
-      </NuxtLink>
+      </div>
 
       <!-- Wellness Section - Clickable -->
       <button

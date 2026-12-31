@@ -222,6 +222,8 @@ A page appears once, complete. After that nothing moves, flickers or changes its
 - A skeleton is as tall as what replaces it (`<UiRowsSkeleton>` for tables). What may arrive late has its space reserved, or stands where it moves nothing. Badges on buttons are `absolute`.
 - `<ClientOnly>` only around a chart's canvas, inside a box of fixed height. Never around a page, a card or a button.
 - Charts are drawn at once, without growing.
+- The page is visible before the app runs. A click on a button in between is remembered and carried out (`app/utils/early-clicks.ts`), so nothing extra is needed.
+- No link or button inside another link: the browser takes them apart and the page redraws. Let the link cover its section (`after:absolute after:inset-0`) and lift the inner one with `relative z-10`.
 - Notices the athlete can close use `useClosedNotice()`: the server knows it is closed, so it does not show for a moment on every visit.
 
 ## Services and Their Data

@@ -46,7 +46,9 @@ test.describe('Dashboard & Daily Recommendations Suite', () => {
     const recRes = await authedPage.request.get('/api/recommendations/today')
     expect(recRes.ok()).toBeTruthy()
 
-    const recData = await recRes.json()
+    // Without advice for today the answer is empty
+    const body = await recRes.text()
+    const recData = body ? JSON.parse(body) : null
     if (recData) {
       expect(recData.id).toBeTruthy()
       expect(recData.recommendation || recData.reasoning).toBeTruthy()
