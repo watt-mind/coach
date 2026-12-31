@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { currentLanguage } from '~/utils/date-locale'
 
   type Notice = { id: string; title: string; message: string; link: string | null }
 
@@ -18,7 +19,9 @@
 
   onMounted(async () => {
     try {
-      const data = await $fetch<{ notice: Notice | null }>('/api/chat/review-notice')
+      const data = await $fetch<{ notice: Notice | null }>('/api/chat/review-notice', {
+        query: { lang: currentLanguage() }
+      })
       notice.value = data.notice
     } catch (error) {
       // The notice stays unread and shows on the next visit

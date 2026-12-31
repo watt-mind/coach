@@ -1,6 +1,7 @@
 import { CHAT_REVIEW_NOTICE_LINK } from '~~/shared/chat-review-notice'
 import { useEventListener } from '@vueuse/core'
 import { defineStore } from 'pinia'
+import { currentLanguage } from '~/utils/date-locale'
 
 export interface UserNotification {
   id: string
@@ -48,7 +49,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     failed = null
     try {
       const data = await ($fetch as any)('/api/notifications', {
-        query: { page: nextPage, limit }
+        query: { page: nextPage, limit, lang: currentLanguage() }
       })
       if (version !== request) return
       const lastPage = Math.max(1, Math.ceil(data.total / limit))
