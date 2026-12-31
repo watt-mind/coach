@@ -147,10 +147,10 @@
   const { formatRelative } = useCoachingRelativeTime()
   const { formatQuotaWindow } = useQuotaWindow()
 
-  const { data, pending } = (useFetch as any)('/api/profile/quotas', {
-    server: false,
-    lazy: true
-  }) as any
+  const fetchPage = usePageFetch()
+  const { data, pending } = await usePageData<any>('ai-quotas', () =>
+    fetchPage('/api/profile/quotas')
+  )
 
   const isTrialActive = computed(() => Boolean(data.value?.isTrialActive))
 

@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <LayoutPageNavbarActions :overflow-items="activitiesOverflowItems">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
 
             <UButton
               to="/workouts/upload"
@@ -243,575 +241,571 @@
             {{ t('errors_load_failed') }}
           </div>
 
-          <ClientOnly>
-            <!-- Calendar View -->
+          <!-- Calendar View -->
+          <div
+            v-if="viewMode === 'calendar'"
+            class="overflow-x-hidden overflow-y-auto h-full relative transition-opacity"
+            :class="status === 'pending' ? 'opacity-60' : ''"
+            :aria-busy="status === 'pending'"
+          >
+            <!-- Desktop Grid View (hidden on mobile) -->
             <div
-              v-if="viewMode === 'calendar'"
-              class="overflow-x-hidden overflow-y-auto h-full relative transition-opacity"
-              :class="status === 'pending' ? 'opacity-60' : ''"
-              :aria-busy="status === 'pending'"
+              class="hidden lg:grid grid-cols-[104px_repeat(7,minmax(0,1fr))] grid-rows-[max-content] gap-px bg-accented border border-default rounded-lg overflow-hidden"
+              :class="showEnergy ? '' : 'min-h-full'"
             >
-              <!-- Desktop Grid View (hidden on mobile) -->
+              <!-- Header Row -->
+              <div class="bg-muted p-2 text-xs font-medium text-muted border-b border-default">
+                {{ t('controls_week') }}
+              </div>
               <div
-                class="hidden lg:grid grid-cols-[104px_repeat(7,minmax(0,1fr))] grid-rows-[max-content] gap-px bg-accented border border-default rounded-lg overflow-hidden"
-                :class="showEnergy ? '' : 'min-h-full'"
+                v-for="day in weekDays"
+                :key="day"
+                class="bg-muted p-2 text-xs font-medium capitalize text-muted border-b border-default text-center"
               >
-                <!-- Header Row -->
-                <div class="bg-muted p-2 text-xs font-medium text-muted border-b border-default">
-                  {{ t('controls_week') }}
-                </div>
-                <div
-                  v-for="day in weekDays"
-                  :key="day"
-                  class="bg-muted p-2 text-xs font-medium capitalize text-muted border-b border-default text-center"
-                >
-                  {{ day }}
-                </div>
-
-                <!-- Week Rows -->
-                <template
-                  v-for="({ week, summary }, weekIdx) in orderedCalendarWeeksWithSummary"
-                  :key="weekIdx"
-                >
-                  <CalendarWeekSummary
-                    :week-number="week[0] ? getWeekNumber(week[0].date) : 0"
-                    :is-current="Boolean(week[0] && isCurrentWeek(week[0].date))"
-                    :is-past="isPastWeek(week)"
-                    :summary="summary"
-                    @open="openWeekZoneDetail(week)"
-                  />
-
-                  <!-- Day Cells -->
-                  <CalendarDayCell
-                    v-for="day in week"
-                    :key="day.date.toISOString()"
-                    :date="day.date"
-                    :activities="day.activities"
-                    :is-other-month="day.isOtherMonth"
-                    :is-today="isTodayDate(day.date)"
-                    :settings="calendarSettings"
-                    @day-click="openDay"
-                    @activity-click="openActivity"
-                    @merge-activity="onMergeActivity"
-                    @link-activity="onLinkActivity"
-                    @reschedule-activity="onRescheduleActivity"
-                    @schedule-template="onScheduleTemplate"
-                  />
-
-                  <!-- Energy of the week -->
-                  <CalendarMetabolicWave
-                    v-if="showEnergy"
-                    :week="week"
-                    :points="metabolicWaveResponse?.points"
-                    :wave-days="metabolicWaveResponse?.days"
-                    :status="metabolicWaveStatus"
-                    @day-click="openDay"
-                  />
-
-                  <!-- Week Spacer -->
-                  <div v-if="calendarSettings.showWeekSeparator" class="col-span-8 h-2 bg-muted" />
-                </template>
+                {{ day }}
               </div>
 
-              <!-- Mobile List View for Calendar (simplified) -->
-              <div class="lg:hidden space-y-4">
+              <!-- Week Rows -->
+              <template
+                v-for="({ week, summary }, weekIdx) in orderedCalendarWeeksWithSummary"
+                :key="weekIdx"
+              >
+                <CalendarWeekSummary
+                  :week-number="week[0] ? getWeekNumber(week[0].date) : 0"
+                  :is-current="Boolean(week[0] && isCurrentWeek(week[0].date))"
+                  :is-past="isPastWeek(week)"
+                  :summary="summary"
+                  @open="openWeekZoneDetail(week)"
+                />
+
+                <!-- Day Cells -->
+                <CalendarDayCell
+                  v-for="day in week"
+                  :key="day.date.toISOString()"
+                  :date="day.date"
+                  :activities="day.activities"
+                  :is-other-month="day.isOtherMonth"
+                  :is-today="isTodayDate(day.date)"
+                  :settings="calendarSettings"
+                  @day-click="openDay"
+                  @activity-click="openActivity"
+                  @merge-activity="onMergeActivity"
+                  @link-activity="onLinkActivity"
+                  @reschedule-activity="onRescheduleActivity"
+                  @schedule-template="onScheduleTemplate"
+                />
+
+                <!-- Energy of the week -->
+                <CalendarMetabolicWave
+                  v-if="showEnergy"
+                  :week="week"
+                  :points="metabolicWaveResponse?.points"
+                  :wave-days="metabolicWaveResponse?.days"
+                  :status="metabolicWaveStatus"
+                  @day-click="openDay"
+                />
+
+                <!-- Week Spacer -->
+                <div v-if="calendarSettings.showWeekSeparator" class="col-span-8 h-2 bg-muted" />
+              </template>
+            </div>
+
+            <!-- Mobile List View for Calendar (simplified) -->
+            <div class="lg:hidden space-y-4">
+              <div
+                v-for="({ week, summary }, weekIdx) in orderedCalendarWeeksWithSummary"
+                :key="'mob-week-' + weekIdx"
+                class="space-y-2"
+              >
                 <div
-                  v-for="({ week, summary }, weekIdx) in orderedCalendarWeeksWithSummary"
-                  :key="'mob-week-' + weekIdx"
-                  class="space-y-2"
+                  class="flex items-center justify-between gap-2 bg-canvas py-2 px-1 border-b border-default sticky top-0 z-10"
+                >
+                  <span
+                    class="text-xs font-semibold"
+                    :class="week[0] && isCurrentWeek(week[0].date) ? 'text-success' : ''"
+                  >
+                    {{
+                      t('page_week_number', { week: week[0] ? getWeekNumber(week[0].date) : '' })
+                    }}</span
+                  >
+                  <div class="flex items-center gap-3 text-xs text-muted">
+                    <span v-if="isWeekAhead(summary, isPastWeek(week))">{{
+                      $t({ key: 'status_planned', ns: 'a11y' })
+                    }}</span>
+                    <span>{{
+                      weekTotalText(
+                        summary.duration,
+                        summary.targetDuration,
+                        isWeekAhead(summary, isPastWeek(week)),
+                        formatDuration
+                      )
+                    }}</span>
+                    <span v-if="summary.distance">{{ formatWeekDistance(summary.distance) }}</span>
+                    <span class="font-semibold text-highlighted"
+                      >{{
+                        weekTotalText(
+                          summary.tss,
+                          summary.targetTss,
+                          isWeekAhead(summary, isPastWeek(week)),
+                          formatNumber
+                        )
+                      }}
+                      TSS</span
+                    >
+                  </div>
+                </div>
+
+                <div
+                  v-for="day in week"
+                  :key="'mob-day-' + day.date.toISOString()"
+                  class="space-y-1"
                 >
                   <div
-                    class="flex items-center justify-between gap-2 bg-canvas py-2 px-1 border-b border-default sticky top-0 z-10"
+                    v-if="
+                      day.activities.length > 0 || isTodayDate(day.date) || mobileDraggingActivity
+                    "
+                    :id="isTodayDate(day.date) ? 'mobile-today-anchor' : undefined"
+                    :data-mobile-day-key="getDateKey(day.date)"
+                    class="flex gap-2 rounded-lg"
+                    :style="isTodayDate(day.date) ? { scrollInitialTarget: 'nearest' } : undefined"
+                    :class="{
+                      'ring-2 ring-primary/25 ring-inset':
+                        mobileDragTargetDateKey === getDateKey(day.date) && mobileDraggingActivity
+                    }"
                   >
-                    <span
-                      class="text-xs font-semibold"
-                      :class="week[0] && isCurrentWeek(week[0].date) ? 'text-success' : ''"
+                    <button
+                      type="button"
+                      class="w-12 shrink-0 self-start rounded-lg pb-2 pt-1 text-center focus-visible:outline-2 focus-visible:outline-primary"
+                      @click="openDay(day.date)"
                     >
-                      {{
-                        t('page_week_number', { week: week[0] ? getWeekNumber(week[0].date) : '' })
-                      }}</span
-                    >
-                    <div class="flex items-center gap-3 text-xs text-muted">
-                      <span v-if="isWeekAhead(summary, isPastWeek(week))">{{
-                        $t({ key: 'status_planned', ns: 'a11y' })
-                      }}</span>
-                      <span>{{
-                        weekTotalText(
-                          summary.duration,
-                          summary.targetDuration,
-                          isWeekAhead(summary, isPastWeek(week)),
-                          formatDuration
-                        )
-                      }}</span>
-                      <span v-if="summary.distance">{{
-                        formatWeekDistance(summary.distance)
-                      }}</span>
-                      <span class="font-semibold text-highlighted"
-                        >{{
-                          weekTotalText(
-                            summary.tss,
-                            summary.targetTss,
-                            isWeekAhead(summary, isPastWeek(week)),
-                            formatNumber
-                          )
-                        }}
-                        TSS</span
+                      <span class="block text-xs text-muted">
+                        {{ formatLocalizedDate(day.date, { weekday: 'short', timeZone: 'UTC' }) }}
+                      </span>
+                      <span
+                        class="w-8 h-8 mx-auto flex items-center justify-center rounded-full text-sm font-semibold mt-0.5"
+                        :class="[
+                          isTodayDate(day.date)
+                            ? 'bg-primary text-inverted'
+                            : day.isOtherMonth
+                              ? 'text-dimmed'
+                              : 'text-default'
+                        ]"
                       >
-                    </div>
-                  </div>
+                        {{ formatDateUTC(day.date, 'd') }}
+                      </span>
+                      <span class="sr-only">{{ t('day_open') }}</span>
+                    </button>
 
-                  <div
-                    v-for="day in week"
-                    :key="'mob-day-' + day.date.toISOString()"
-                    class="space-y-1"
-                  >
-                    <div
-                      v-if="
-                        day.activities.length > 0 || isTodayDate(day.date) || mobileDraggingActivity
-                      "
-                      :id="isTodayDate(day.date) ? 'mobile-today-anchor' : undefined"
-                      :data-mobile-day-key="getDateKey(day.date)"
-                      class="flex gap-2 rounded-lg"
-                      :class="{
-                        'ring-2 ring-primary/25 ring-inset':
-                          mobileDragTargetDateKey === getDateKey(day.date) && mobileDraggingActivity
-                      }"
-                    >
-                      <button
-                        type="button"
-                        class="w-12 shrink-0 self-start rounded-lg pb-2 pt-1 text-center focus-visible:outline-2 focus-visible:outline-primary"
-                        @click="openDay(day.date)"
+                    <div class="min-w-0 flex-1 space-y-1.5 pb-3">
+                      <!-- Actual activities -->
+                      <div
+                        v-for="activity in day.activities.filter(
+                          (a) => a.id && a.type !== 'wellness' && !markerIcon(a)
+                        )"
+                        :key="activity.id"
+                        data-mouse-shortcut
+                        :draggable="activity.source === 'completed'"
+                        class="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-default bg-default py-2 pl-3 pr-1"
+                        :class="{
+                          'opacity-50': mobileDraggingActivity?.id === activity.id
+                        }"
+                        @dragstart="draggedRecording = activity"
+                        @dragend="draggedRecording = null"
+                        @dragover.prevent
+                        @drop="dropRecording(activity, day.activities)"
+                        @click="
+                          () => {
+                            void openActivity(activity)
+                          }
+                        "
                       >
-                        <span class="block text-xs text-muted">
-                          {{ formatLocalizedDate(day.date, { weekday: 'short', timeZone: 'UTC' }) }}
-                        </span>
-                        <span
-                          class="w-8 h-8 mx-auto flex items-center justify-center rounded-full text-sm font-semibold mt-0.5"
-                          :class="[
-                            isTodayDate(day.date)
-                              ? 'bg-primary text-inverted'
-                              : day.isOtherMonth
-                                ? 'text-dimmed'
-                                : 'text-default'
-                          ]"
-                        >
-                          {{ formatDateUTC(day.date, 'd') }}
-                        </span>
-                        <span class="sr-only">{{ t('day_open') }}</span>
-                      </button>
-
-                      <div class="min-w-0 flex-1 space-y-1.5 pb-3">
-                        <!-- Actual activities -->
-                        <div
-                          v-for="activity in day.activities.filter(
-                            (a) => a.id && a.type !== 'wellness' && !markerIcon(a)
-                          )"
-                          :key="activity.id"
-                          data-mouse-shortcut
-                          :draggable="activity.source === 'completed'"
-                          class="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-default bg-default py-2 pl-3 pr-1"
-                          :class="{
-                            'opacity-50': mobileDraggingActivity?.id === activity.id
-                          }"
-                          @dragstart="draggedRecording = activity"
-                          @dragend="draggedRecording = null"
-                          @dragover.prevent
-                          @drop="dropRecording(activity, day.activities)"
-                          @click="
-                            () => {
-                              void openActivity(activity)
-                            }
-                          "
-                        >
-                          <div v-press class="flex min-w-0 flex-1 items-center gap-3">
-                            <UiSportIcon
-                              :type="activity.type"
-                              size="sm"
-                              :planned="!calendarText.isDone(activity)"
-                            />
-                            <div class="min-w-0 flex-1">
-                              <div class="line-clamp-2 text-sm font-medium text-highlighted">
-                                {{ activity.title }}
-                              </div>
-
-                              <div class="flex flex-wrap items-center gap-x-1 text-xs text-muted">
-                                <span class="tabular-nums">{{ mobileFacts(activity) }}</span>
-                                <span
-                                  v-if="calendarText.isMissedOrSkipped(activity)"
-                                  class="font-medium"
-                                  :class="activity.status === 'missed' ? 'text-error' : ''"
-                                >
-                                  · {{ $t({ key: calendarText.statusKey(activity)!, ns: 'a11y' }) }}
-                                </span>
-                              </div>
+                        <div v-press class="flex min-w-0 flex-1 items-center gap-3">
+                          <UiSportIcon
+                            :type="activity.type"
+                            size="sm"
+                            :planned="!calendarText.isDone(activity)"
+                          />
+                          <div class="min-w-0 flex-1">
+                            <div class="line-clamp-2 text-sm font-medium text-highlighted">
+                              {{ activity.title }}
                             </div>
-                            <template v-if="calendarText.isDone(activity)">
-                              <UIcon name="i-ph-check-bold" class="size-4 shrink-0 text-success" />
-                              <span class="sr-only">{{
-                                $t({ key: 'status_completed', ns: 'a11y' })
-                              }}</span>
-                            </template>
-                          </div>
-                          <div class="flex shrink-0 items-center">
-                            <UButton
-                              v-if="canCompare(activity)"
-                              :icon="
-                                isWorkoutInComparison(activity.id)
-                                  ? 'i-ph-check-bold'
-                                  : 'i-ph-git-diff-bold'
-                              "
-                              color="neutral"
-                              :variant="isWorkoutInComparison(activity.id) ? 'soft' : 'ghost'"
-                              size="sm"
-                              class="hidden size-11 min-h-11 min-w-11 sm:inline-flex"
-                              :aria-label="
-                                isWorkoutInComparison(activity.id)
-                                  ? t('controls_remove_comparison')
-                                  : t('controls_add_comparison')
-                              "
-                              @click.stop="toggleWorkoutComparison(activity)"
-                            />
-                            <MiniWorkoutChart
-                              v-if="hasActivityChartPreview(activity)"
-                              :workout="activity"
-                              :sport-settings="getActivityZones(activity)"
-                              :preference="getActivityChartPreference(activity)"
-                              class="hidden sm:block w-12 h-8 opacity-75"
-                            />
-                            <UButton
-                              v-if="isMobileDraggableActivity(activity)"
-                              icon="i-ph-dots-six-vertical-bold"
-                              color="neutral"
-                              variant="ghost"
-                              size="sm"
-                              class="size-11 min-h-11 min-w-11 touch-none text-dimmed"
-                              :aria-label="t('controls_drag_reschedule')"
-                              @click.stop.prevent="openActivity(activity)"
-                              @touchstart.stop.prevent="onMobileActivityDragStart($event, activity)"
-                              @touchmove.stop.prevent="onMobileActivityDragMove($event)"
-                              @touchend.stop.prevent="onMobileActivityDragEnd"
-                              @touchcancel.stop.prevent="onMobileActivityDragCancel"
-                            />
-                          </div>
-                        </div>
 
-                        <!-- Notes, personal bests and thresholds are remarks, not sessions. -->
+                            <div class="flex flex-wrap items-center gap-x-1 text-xs text-muted">
+                              <span class="tabular-nums">{{ mobileFacts(activity) }}</span>
+                              <span
+                                v-if="calendarText.isMissedOrSkipped(activity)"
+                                class="font-medium"
+                                :class="activity.status === 'missed' ? 'text-error' : ''"
+                              >
+                                · {{ $t({ key: calendarText.statusKey(activity)!, ns: 'a11y' }) }}
+                              </span>
+                            </div>
+                          </div>
+                          <template v-if="calendarText.isDone(activity)">
+                            <UIcon name="i-ph-check-bold" class="size-4 shrink-0 text-success" />
+                            <span class="sr-only">{{
+                              $t({ key: 'status_completed', ns: 'a11y' })
+                            }}</span>
+                          </template>
+                        </div>
+                        <div class="flex shrink-0 items-center">
+                          <UButton
+                            v-if="canCompare(activity)"
+                            :icon="
+                              isWorkoutInComparison(activity.id)
+                                ? 'i-ph-check-bold'
+                                : 'i-ph-git-diff-bold'
+                            "
+                            color="neutral"
+                            :variant="isWorkoutInComparison(activity.id) ? 'soft' : 'ghost'"
+                            size="sm"
+                            class="hidden size-11 min-h-11 min-w-11 sm:inline-flex"
+                            :aria-label="
+                              isWorkoutInComparison(activity.id)
+                                ? t('controls_remove_comparison')
+                                : t('controls_add_comparison')
+                            "
+                            @click.stop="toggleWorkoutComparison(activity)"
+                          />
+                          <MiniWorkoutChart
+                            v-if="hasActivityChartPreview(activity)"
+                            :workout="activity"
+                            :sport-settings="getActivityZones(activity)"
+                            :preference="getActivityChartPreference(activity)"
+                            class="hidden sm:block w-12 h-8 opacity-75"
+                          />
+                          <UButton
+                            v-if="isMobileDraggableActivity(activity)"
+                            icon="i-ph-dots-six-vertical-bold"
+                            color="neutral"
+                            variant="ghost"
+                            size="sm"
+                            class="size-11 min-h-11 min-w-11 touch-none text-dimmed"
+                            :aria-label="t('controls_drag_reschedule')"
+                            @click.stop.prevent="openActivity(activity)"
+                            @touchstart.stop.prevent="onMobileActivityDragStart($event, activity)"
+                            @touchmove.stop.prevent="onMobileActivityDragMove($event)"
+                            @touchend.stop.prevent="onMobileActivityDragEnd"
+                            @touchcancel.stop.prevent="onMobileActivityDragCancel"
+                          />
+                        </div>
+                      </div>
+
+                      <!-- Notes, personal bests and thresholds are remarks, not sessions. -->
+                      <button
+                        v-for="marker in dayMarkers(day)"
+                        :key="marker.id"
+                        type="button"
+                        class="flex min-h-8 w-full items-center gap-2 px-1 text-left text-xs text-toned"
+                        @click="
+                          () => {
+                            void openActivity(marker)
+                          }
+                        "
+                      >
+                        <UIcon :name="markerIcon(marker)!" class="size-4 shrink-0 text-muted" />
+                        <span class="truncate">{{ milestoneTitle(marker) }}</span>
+                      </button>
+                      <details
+                        v-if="dayBests(day).length > 1"
+                        class="group px-1 text-xs text-toned"
+                      >
+                        <summary class="flex min-h-8 cursor-pointer list-none items-center gap-2">
+                          <UIcon name="i-ph-trophy-bold" class="size-4 shrink-0 text-muted" />
+                          {{ t('page_personal_bests', { count: dayBests(day).length }) }}
+                          <UIcon
+                            name="i-ph-caret-down-bold"
+                            class="size-3 text-muted transition-transform group-open:rotate-180"
+                          />
+                        </summary>
                         <button
-                          v-for="marker in dayMarkers(day)"
-                          :key="marker.id"
+                          v-for="best in dayBests(day)"
+                          :key="best.id"
                           type="button"
-                          class="flex min-h-8 w-full items-center gap-2 px-1 text-left text-xs text-toned"
+                          class="block min-h-8 w-full truncate pl-6 text-left"
                           @click="
                             () => {
-                              void openActivity(marker)
+                              void openActivity(best)
                             }
                           "
                         >
-                          <UIcon :name="markerIcon(marker)!" class="size-4 shrink-0 text-muted" />
-                          <span class="truncate">{{ milestoneTitle(marker) }}</span>
+                          {{ milestoneTitle(best) }}
                         </button>
-                        <details
-                          v-if="dayBests(day).length > 1"
-                          class="group px-1 text-xs text-toned"
-                        >
-                          <summary class="flex min-h-8 cursor-pointer list-none items-center gap-2">
-                            <UIcon name="i-ph-trophy-bold" class="size-4 shrink-0 text-muted" />
-                            {{ t('page_personal_bests', { count: dayBests(day).length }) }}
-                            <UIcon
-                              name="i-ph-caret-down-bold"
-                              class="size-3 text-muted transition-transform group-open:rotate-180"
-                            />
-                          </summary>
-                          <button
-                            v-for="best in dayBests(day)"
-                            :key="best.id"
-                            type="button"
-                            class="block min-h-8 w-full truncate pl-6 text-left"
-                            @click="
-                              () => {
-                                void openActivity(best)
-                              }
-                            "
-                          >
-                            {{ milestoneTitle(best) }}
-                          </button>
-                        </details>
+                      </details>
 
-                        <div
-                          v-if="
-                            mobileDraggingActivity &&
-                            day.activities.filter((a) => a.id && a.type !== 'wellness').length === 0
-                          "
-                          class="p-2 rounded-lg border border-dashed border-primary/25 text-2xs text-primary"
-                        >
-                          {{ t('page_drop_workout') }}
-                        </div>
+                      <div
+                        v-if="
+                          mobileDraggingActivity &&
+                          day.activities.filter((a) => a.id && a.type !== 'wellness').length === 0
+                        "
+                        class="p-2 rounded-lg border border-dashed border-primary/25 text-2xs text-primary"
+                      >
+                        {{ t('page_drop_workout') }}
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
+          </div>
 
-            <!-- List View -->
-            <div
-              v-else
-              class="bg-default rounded-xl border border-default overflow-x-auto h-full flex flex-col"
+          <!-- List View -->
+          <div
+            v-else
+            class="bg-default rounded-xl border border-default overflow-x-auto h-full flex flex-col"
+          >
+            <UTable
+              ref="table"
+              v-model:column-visibility="columnVisibility"
+              :data="sortedActivities"
+              :columns="availableColumns"
+              :loading="status === 'pending'"
+              class="flex-1 w-full"
+              :empty="t(tableSearch.trim() ? 'page_empty_search' : 'page_empty_month')"
+              :ui="{
+                root: 'w-full',
+                base: 'w-full table-auto',
+                th: 'text-left text-xs font-medium text-muted sticky top-0 bg-muted z-10 px-4 py-3 border-b border-default',
+                td: 'text-sm text-highlighted cursor-pointer px-4 py-3',
+                tbody: 'divide-y divide-default'
+              }"
+              @select="(_, row) => openActivity(row.original)"
             >
-              <UTable
-                ref="table"
-                v-model:column-visibility="columnVisibility"
-                :data="sortedActivities"
-                :columns="availableColumns"
-                :loading="status === 'pending'"
-                class="flex-1 w-full"
-                :empty="t(tableSearch.trim() ? 'page_empty_search' : 'page_empty_month')"
-                :ui="{
-                  root: 'w-full',
-                  base: 'w-full table-auto',
-                  th: 'text-left text-xs font-medium text-muted sticky top-0 bg-muted z-10 px-4 py-3 border-b border-default',
-                  td: 'text-sm text-highlighted cursor-pointer px-4 py-3',
-                  tbody: 'divide-y divide-default'
-                }"
-                @select="(_, row) => openActivity(row.original)"
-              >
-                <template #type-cell="{ row }">
-                  <div class="flex items-center gap-2">
-                    <UIcon
-                      v-if="markerIcon(row.original)"
-                      :name="markerIcon(row.original)!"
-                      class="size-6 shrink-0 text-muted"
-                    />
-                    <UiSportIcon
-                      v-else
-                      :type="row.original.type"
-                      size="sm"
-                      :planned="row.original.source === 'planned'"
-                    />
-                    <span class="hidden sm:inline">{{ activityTypeLabel(row.original.type) }}</span>
-                  </div>
-                </template>
-
-                <template #date-cell="{ row }">
-                  <div class="whitespace-nowrap">
-                    {{ formatActivityDateForList(row.original) }}
-                  </div>
-                </template>
-
-                <template #chart-cell="{ row }">
-                  <div v-if="hasActivityChartPreview(row.original)" class="w-24 h-10">
-                    <MiniWorkoutChart
-                      :workout="row.original"
-                      :sport-settings="getActivityZones(row.original)"
-                      :preference="getActivityChartPreference(row.original)"
-                    />
-                  </div>
-                  <span v-else class="text-muted text-xs">-</span>
-                </template>
-
-                <template #title-cell="{ row }">
-                  <div class="flex items-center gap-2">
-                    <div class="max-w-xs truncate" :title="row.original.title">
-                      {{ row.original.title }}
-                    </div>
-                    <UButton
-                      v-if="canCompare(row.original)"
-                      :aria-label="$t({ key: 'a11y_compare', ns: 'common' })"
-                      :icon="
-                        isWorkoutInComparison(row.original.id)
-                          ? 'i-ph-check-bold'
-                          : 'i-ph-git-diff-bold'
-                      "
-                      color="neutral"
-                      :variant="isWorkoutInComparison(row.original.id) ? 'soft' : 'ghost'"
-                      size="xs"
-                      @click.stop="toggleWorkoutComparison(row.original)"
-                    />
-                  </div>
-                </template>
-
-                <template #duration-cell="{ row }">
-                  <span v-if="row.original.duration || row.original.plannedDuration">
-                    {{
-                      formatDurationCompact(
-                        row.original.duration || row.original.plannedDuration || 0
-                      )
-                    }}
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #distance-cell="{ row }">
-                  <span
-                    v-if="row.original.distance || row.original.plannedDistance"
-                    class="whitespace-nowrap"
-                  >
-                    {{ formatDistance(row.original.distance || row.original.plannedDistance || 0) }}
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #averageHr-cell="{ row }">
-                  <span v-if="row.original.averageHr" class="flex items-center gap-1 text-error">
-                    <UIcon name="i-ph-heart-bold" class="w-3.5 h-3.5" />
-                    <span class="font-medium">{{ Math.round(row.original.averageHr) }}</span>
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #intensity-cell="{ row }">
-                  <span v-if="row.original.intensity != null">
-                    {{ formatNumber(row.original.intensity * 100) }}%
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #tss-cell="{ row }">
-                  <span v-if="calendarText.loadText(row.original)">
-                    {{ calendarText.loadText(row.original).replace(/ TSS$/, '') }}
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #rpe-cell="{ row }">
-                  <span v-if="row.original.rpe"> {{ row.original.rpe }}/10 </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #trainingLoad-cell="{ row }">
-                  <span v-if="row.original.trainingLoad">
-                    {{ formatNumber(row.original.trainingLoad) }}
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #trimp-cell="{ row }">
-                  <span v-if="row.original.trimp">
-                    {{ Math.round(row.original.trimp) }}
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #sessionRpe-cell="{ row }">
-                  <span v-if="row.original.sessionRpe">
-                    {{ row.original.sessionRpe }}
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #feel-cell="{ row }">
-                  <span v-if="row.original.feel"> {{ row.original.feel }}/5 </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-                <template #averageWatts-cell="{ row }">
-                  <span v-if="row.original.averageWatts" class="font-medium">
-                    {{ Math.round(row.original.averageWatts) }} W
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #normalizedPower-cell="{ row }">
-                  <span v-if="row.original.normalizedPower" class="font-medium">
-                    {{ Math.round(row.original.normalizedPower) }} W
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #weightedAvgWatts-cell="{ row }">
-                  <span v-if="row.original.weightedAvgWatts" class="font-medium">
-                    {{ Math.round(row.original.weightedAvgWatts) }} W
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #kilojoules-cell="{ row }">
-                  <span v-if="row.original.kilojoules">
-                    {{ formatNumber(row.original.kilojoules) }} kJ
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #calories-cell="{ row }">
-                  <span v-if="row.original.calories">
-                    {{ formatNumber(row.original.calories) }} kcal
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #elapsedTime-cell="{ row }">
-                  <span v-if="row.original.elapsedTime">
-                    {{ formatDurationCompact(row.original.elapsedTime) }}
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #deviceName-cell="{ row }">
-                  <span v-if="row.original.deviceName" class="text-xs">
-                    {{ row.original.deviceName }}
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #commute-cell="{ row }">
-                  <UBadge v-if="row.original.commute" color="info" variant="subtle" size="xs">
-                    {{ t('page_commute') }}
-                  </UBadge>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #isPrivate-cell="{ row }">
+              <template #type-cell="{ row }">
+                <div class="flex items-center gap-2">
                   <UIcon
-                    v-if="row.original.isPrivate"
-                    name="i-ph-lock-simple-bold"
-                    class="text-muted"
+                    v-if="markerIcon(row.original)"
+                    :name="markerIcon(row.original)!"
+                    class="size-6 shrink-0 text-muted"
                   />
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #gearId-cell="{ row }">
-                  <span v-if="row.original.gearId" class="text-xs">
-                    {{ row.original.gearId }}
-                  </span>
-                  <span v-else class="text-muted">-</span>
-                </template>
-
-                <template #source-cell="{ row }">
-                  <UBadge
-                    :color="row.original.source === 'completed' ? 'success' : 'neutral'"
-                    variant="subtle"
-                    size="xs"
-                  >
-                    {{
-                      row.original.source === 'completed'
-                        ? t('page_source_completed')
-                        : row.original.status === 'note'
-                          ? t('page_source_note')
-                          : t('page_source_planned')
-                    }}
-                  </UBadge>
-                </template>
-
-                <template #status-cell="{ row }">
-                  <span v-if="row.original.status === 'note'" class="text-muted text-xs">-</span>
-                  <UBadge
+                  <UiSportIcon
                     v-else
-                    :color="
-                      row.original.status === 'completed' ||
-                      row.original.status === 'completed_plan'
-                        ? 'success'
-                        : row.original.status === 'missed'
-                          ? 'error'
-                          : 'neutral'
+                    :type="row.original.type"
+                    size="sm"
+                    :planned="row.original.source === 'planned'"
+                  />
+                  <span class="hidden sm:inline">{{ activityTypeLabel(row.original.type) }}</span>
+                </div>
+              </template>
+
+              <template #date-cell="{ row }">
+                <div class="whitespace-nowrap">
+                  {{ formatActivityDateForList(row.original) }}
+                </div>
+              </template>
+
+              <template #chart-cell="{ row }">
+                <div v-if="hasActivityChartPreview(row.original)" class="w-24 h-10">
+                  <MiniWorkoutChart
+                    :workout="row.original"
+                    :sport-settings="getActivityZones(row.original)"
+                    :preference="getActivityChartPreference(row.original)"
+                  />
+                </div>
+                <span v-else class="text-muted text-xs">-</span>
+              </template>
+
+              <template #title-cell="{ row }">
+                <div class="flex items-center gap-2">
+                  <div class="max-w-xs truncate" :title="row.original.title">
+                    {{ row.original.title }}
+                  </div>
+                  <UButton
+                    v-if="canCompare(row.original)"
+                    :aria-label="$t({ key: 'a11y_compare', ns: 'common' })"
+                    :icon="
+                      isWorkoutInComparison(row.original.id)
+                        ? 'i-ph-check-bold'
+                        : 'i-ph-git-diff-bold'
                     "
-                    variant="subtle"
+                    color="neutral"
+                    :variant="isWorkoutInComparison(row.original.id) ? 'soft' : 'ghost'"
                     size="xs"
-                  >
-                    {{ enumLabel(row.original.status) }}
-                  </UBadge>
-                </template>
-              </UTable>
-            </div>
-          </ClientOnly>
+                    @click.stop="toggleWorkoutComparison(row.original)"
+                  />
+                </div>
+              </template>
+
+              <template #duration-cell="{ row }">
+                <span v-if="row.original.duration || row.original.plannedDuration">
+                  {{
+                    formatDurationCompact(
+                      row.original.duration || row.original.plannedDuration || 0
+                    )
+                  }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #distance-cell="{ row }">
+                <span
+                  v-if="row.original.distance || row.original.plannedDistance"
+                  class="whitespace-nowrap"
+                >
+                  {{ formatDistance(row.original.distance || row.original.plannedDistance || 0) }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #averageHr-cell="{ row }">
+                <span v-if="row.original.averageHr" class="flex items-center gap-1 text-error">
+                  <UIcon name="i-ph-heart-bold" class="w-3.5 h-3.5" />
+                  <span class="font-medium">{{ Math.round(row.original.averageHr) }}</span>
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #intensity-cell="{ row }">
+                <span v-if="row.original.intensity != null">
+                  {{ formatNumber(row.original.intensity * 100) }}%
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #tss-cell="{ row }">
+                <span v-if="calendarText.loadText(row.original)">
+                  {{ calendarText.loadText(row.original).replace(/ TSS$/, '') }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #rpe-cell="{ row }">
+                <span v-if="row.original.rpe"> {{ row.original.rpe }}/10 </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #trainingLoad-cell="{ row }">
+                <span v-if="row.original.trainingLoad">
+                  {{ formatNumber(row.original.trainingLoad) }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #trimp-cell="{ row }">
+                <span v-if="row.original.trimp">
+                  {{ Math.round(row.original.trimp) }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #sessionRpe-cell="{ row }">
+                <span v-if="row.original.sessionRpe">
+                  {{ row.original.sessionRpe }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #feel-cell="{ row }">
+                <span v-if="row.original.feel"> {{ row.original.feel }}/5 </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+              <template #averageWatts-cell="{ row }">
+                <span v-if="row.original.averageWatts" class="font-medium">
+                  {{ Math.round(row.original.averageWatts) }} W
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #normalizedPower-cell="{ row }">
+                <span v-if="row.original.normalizedPower" class="font-medium">
+                  {{ Math.round(row.original.normalizedPower) }} W
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #weightedAvgWatts-cell="{ row }">
+                <span v-if="row.original.weightedAvgWatts" class="font-medium">
+                  {{ Math.round(row.original.weightedAvgWatts) }} W
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #kilojoules-cell="{ row }">
+                <span v-if="row.original.kilojoules">
+                  {{ formatNumber(row.original.kilojoules) }} kJ
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #calories-cell="{ row }">
+                <span v-if="row.original.calories">
+                  {{ formatNumber(row.original.calories) }} kcal
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #elapsedTime-cell="{ row }">
+                <span v-if="row.original.elapsedTime">
+                  {{ formatDurationCompact(row.original.elapsedTime) }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #deviceName-cell="{ row }">
+                <span v-if="row.original.deviceName" class="text-xs">
+                  {{ row.original.deviceName }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #commute-cell="{ row }">
+                <UBadge v-if="row.original.commute" color="info" variant="subtle" size="xs">
+                  {{ t('page_commute') }}
+                </UBadge>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #isPrivate-cell="{ row }">
+                <UIcon
+                  v-if="row.original.isPrivate"
+                  name="i-ph-lock-simple-bold"
+                  class="text-muted"
+                />
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #gearId-cell="{ row }">
+                <span v-if="row.original.gearId" class="text-xs">
+                  {{ row.original.gearId }}
+                </span>
+                <span v-else class="text-muted">-</span>
+              </template>
+
+              <template #source-cell="{ row }">
+                <UBadge
+                  :color="row.original.source === 'completed' ? 'success' : 'neutral'"
+                  variant="subtle"
+                  size="xs"
+                >
+                  {{
+                    row.original.source === 'completed'
+                      ? t('page_source_completed')
+                      : row.original.status === 'note'
+                        ? t('page_source_note')
+                        : t('page_source_planned')
+                  }}
+                </UBadge>
+              </template>
+
+              <template #status-cell="{ row }">
+                <span v-if="row.original.status === 'note'" class="text-muted text-xs">-</span>
+                <UBadge
+                  v-else
+                  :color="
+                    row.original.status === 'completed' || row.original.status === 'completed_plan'
+                      ? 'success'
+                      : row.original.status === 'missed'
+                        ? 'error'
+                        : 'neutral'
+                  "
+                  variant="subtle"
+                  size="xs"
+                >
+                  {{ enumLabel(row.original.status) }}
+                </UBadge>
+              </template>
+            </UTable>
+          </div>
         </div>
       </div>
     </template>
@@ -1702,10 +1696,9 @@
 
     if (!anchor) return
 
-    anchor.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center'
-    })
+    // At once and only when needed: the server's page can already start here
+    const { top, bottom } = anchor.getBoundingClientRect()
+    if (top < 0 || bottom > window.innerHeight) anchor.scrollIntoView({ block: 'center' })
     lastAutoScrolledMonthKey.value = monthKey
   }
 

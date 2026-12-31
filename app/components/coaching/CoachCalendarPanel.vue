@@ -42,7 +42,7 @@
       </div>
     </div>
 
-    <div v-if="!athlete" class="flex-1 p-6 text-center text-sm text-muted">
+    <div v-if="!athlete && !loading" class="flex-1 p-6 text-center text-sm text-muted">
       {{ t('calendar_lane_empty') }}
     </div>
 

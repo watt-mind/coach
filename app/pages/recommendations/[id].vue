@@ -332,16 +332,14 @@
   const toast = useToast()
   const { formatDate: format, formatShortDate: formatShort } = useFormat()
 
-  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
-  const requestFetch = useRequestFetch() as any
+  const requestFetch = usePageFetch()
   const {
     data: rec,
     pending,
     refresh
-  } = (await useAsyncData<any>(
+  } = (await usePageData<any>(
     () => `recommendation-${recId.value}`,
-    () => requestFetch(`/api/recommendations/${recId.value}`),
-    { watch: [recId] }
+    () => requestFetch(`/api/recommendations/${recId.value}`)
   )) as any
 
   useHead({ title: () => rec.value?.title || t.value('detail_page_title') })

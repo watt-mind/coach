@@ -15,10 +15,17 @@ export const useNutritionDay = (
   const { timezone } = useFormat()
   const userStore = useUserStore()
 
-  const nutrition = ref<any>(null)
-  const workouts = ref<any[]>([])
-  const settings = ref<any>(null)
-  const loading = ref(true)
+  const fetchPage = usePageFetch()
+  const nutrition = usePageState<any>('nutrition-day', () => null)
+  const workouts = usePageState<any[]>('nutrition-day:workouts', () => [])
+  const settings = usePageState<any>('nutrition-day:settings', () => null)
+  /** The day that all of the above is of. */
+  const loadedDay = usePageState<string | null>('nutrition-day:id', () => null)
+  if (loadedDay.value !== id()) {
+    nutrition.value = null
+    loadedDay.value = null
+  }
+  const loading = ref(loadedDay.value === null)
   const error = ref<string | null>(null)
   const isPartial = ref(false)
 
@@ -29,30 +36,31 @@ export const useNutritionDay = (
     const requestId = ++latestId
     const isStale = () => requestId !== latestId
 
-    loading.value = true
+    // The same day again is loaded behind what is shown
+    loading.value = loadedDay.value !== id()
     error.value = null
 
     const dayId = id()
     const isDateKey = /^\d{4}-\d{2}-\d{2}$/.test(dayId)
     const fetchCalendar =
       options?.fetchCalendar ||
-      ((date: string) =>
-        ($fetch as any)('/api/calendar', { query: { startDate: date, endDate: date } }))
+      ((date: string) => fetchPage('/api/calendar', { query: { startDate: date, endDate: date } }))
 
-    const profilePromise = ($fetch as any)('/api/profile/nutrition')
+    const profilePromise = fetchPage('/api/profile/nutrition')
     const eagerCalendarPromise = isDateKey ? fetchCalendar(dayId) : null
     // Handled below, unless the day itself fails first
     profilePromise.catch(() => {})
     eagerCalendarPromise?.catch(() => {})
 
     try {
-      const day = await ($fetch as any)(`/api/nutrition/${dayId}`, {
+      const day = await fetchPage(`/api/nutrition/${dayId}`, {
         query: { currentTime: new Date().toISOString() }
       })
       if (isStale()) return
       nutrition.value = day
     } catch (fetchError) {
       if (isStale()) return
+      if (import.meta.server) throw fetchError
       console.error('Failed to load the nutrition day:', fetchError)
       error.value = t.value('detail_load_error')
       loading.value = false
@@ -82,6 +90,8 @@ export const useNutritionDay = (
         : []
     settings.value = profile.status === 'fulfilled' ? profile.value.settings : null
     isPartial.value = calendar.status === 'rejected' || profile.status === 'rejected'
+    if (import.meta.server && isPartial.value) throw new Error('The nutrition day is incomplete')
+    loadedDay.value = dayId
     loading.value = false
   }
 

@@ -337,15 +337,11 @@
     }))
   )
 
-  // Integration status
-  const { data: integrationStatus, refresh: refreshIntegrations } = useAsyncData<any>(
-    'integrations-status',
-    () => ($fetch as any)('/api/integrations/status'),
-    {
-      lazy: true,
-      server: false
-    }
-  ) as any
+  const fetchPage = usePageFetch()
+  const { data: integrationStatus, refresh: refreshIntegrations } = await usePageData<any>(
+    'settings-integrations',
+    () => fetchPage('/api/integrations/status')
+  )
 
   const integrations = computed(() => integrationStatus.value?.integrations)
 
@@ -454,16 +450,8 @@
     { data: publicApps, pending: pendingPublicApps },
     { data: consents, pending: pendingConsents, refresh: refreshConsents }
   ] = (await Promise.all([
-    useAsyncData<any[] | null>('public-apps', () => ($fetch as any)('/api/oauth/public-apps'), {
-      lazy: true,
-      server: false,
-      default: () => null
-    }),
-    useAsyncData<any[] | null>('oauth-consents', () => ($fetch as any)('/api/oauth/consents'), {
-      lazy: true,
-      server: false,
-      default: () => null
-    })
+    usePageData<any[]>('public-apps', () => fetchPage('/api/oauth/public-apps')),
+    usePageData<any[]>('oauth-consents', () => fetchPage('/api/oauth/consents'))
   ])) as any
 
   const isRevokeModalOpen = ref(false)

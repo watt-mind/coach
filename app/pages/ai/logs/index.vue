@@ -17,9 +17,7 @@
           <p class="text-sm text-muted">{{ t('ai_logs_list_subtitle') }}</p>
         </div>
 
-        <ClientOnly>
-          <SettingsAiUsageHistory hide-title />
-        </ClientOnly>
+        <SettingsAiUsageHistory hide-title />
       </div>
     </template>
   </UDashboardPanel>

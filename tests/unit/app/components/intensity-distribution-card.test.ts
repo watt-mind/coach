@@ -6,10 +6,8 @@ import { describe, expect, it, vi } from 'vitest'
 import WeeklyZoneChart from '../../../../app/components/WeeklyZoneChart.vue'
 import Card from '../../../../app/components/performance/PerformanceIntensityDistributionCard.vue'
 
-mockNuxtImport('useFetch', () => () => ({
-  data: ref({
-    weeks: [{ powerZones: [0.5, 0.3, 0.2], hrZones: [0.2, 0.1, 0.7] }]
-  })
+mockNuxtImport('usePageFetch', () => () => async () => ({
+  weeks: [{ powerZones: [0.5, 0.3, 0.2], hrZones: [0.2, 0.1, 0.7] }]
 }))
 vi.mock('@tolgee/vue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tolgee/vue')>()),

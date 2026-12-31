@@ -804,12 +804,10 @@
     feedbackText?: string
   }
 
-  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
-  const requestFetch = useRequestFetch() as any
-  const { data: report, pending } = (await useAsyncData<Report>(
+  const requestFetch = usePageFetch()
+  const { data: report, pending } = (await usePageData<Report>(
     () => `report-${reportId.value}`,
-    () => requestFetch(`/api/reports/${reportId.value}`),
-    { watch: [reportId] }
+    () => requestFetch(`/api/reports/${reportId.value}`)
   )) as any
 
   const isUnfinished = computed(() =>

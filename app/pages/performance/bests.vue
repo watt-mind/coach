@@ -6,9 +6,7 @@
           <UiBackButton to="/performance" :label="t('bests_back')" />
         </template>
         <template #right>
-          <ClientOnly>
-            <DashboardTriggerMonitorButton />
-          </ClientOnly>
+          <DashboardTriggerMonitorButton />
         </template>
       </UDashboardNavbar>
     </template>
@@ -63,9 +61,8 @@
   })
 
   // Fetch athlete profile data which includes personalBests
-  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
-  const requestFetch = useRequestFetch() as any
-  const { data, pending, refresh } = (await useAsyncData<any>('athlete-profile-bests', () =>
+  const requestFetch = usePageFetch()
+  const { data, pending, refresh } = (await usePageData<any>('athlete-profile-bests', () =>
     requestFetch('/api/scores/athlete-profile')
   )) as any
 

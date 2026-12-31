@@ -7,10 +7,8 @@
         </template>
         <template #right>
           <div class="flex items-center gap-1 sm:gap-3">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-              <NotificationDropdown />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
+            <NotificationDropdown />
             <DashboardReleaseNotification />
             <UButton
               icon="i-ph-funnel-bold"

@@ -2,12 +2,13 @@ import type { InjectionKey } from 'vue'
 
 const creditsKey: InjectionKey<ReturnType<typeof usePageCredits>> = Symbol('data-credits')
 
-function usePageCredits() {
-  return useFetch<{ garmin: boolean; strava: boolean }>('/api/profile/data-credits', {
-    key: 'data-credits',
-    lazy: true,
-    server: false
-  })
+/** Called by the layout too, so that pages opened from the menu know the credit at once. */
+export function usePageCredits() {
+  const fetchPage = usePageFetch()
+  // Under the title of most pages, so it has to be there from the start.
+  return usePageData<{ garmin: boolean; strava: boolean }>('data-credits', () =>
+    fetchPage('/api/profile/data-credits')
+  )
 }
 
 /** A credit mounted later in the page can reuse the page's request. */

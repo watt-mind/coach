@@ -20,6 +20,8 @@ export const useNotificationStore = defineStore('notifications', () => {
   const unreadCount = ref(0)
   const total = ref(0)
   const loading = ref(false)
+  /** The list was loaded once; before that nobody knows whether it is empty. */
+  const isLoaded = ref(false)
   const error = ref<string | null>(null)
 
   const markingAll = ref(false)
@@ -49,7 +51,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     error.value = null
     failed = null
     try {
-      const data = await ($fetch as any)('/api/notifications', {
+      const data = await usePageFetch()('/api/notifications', {
         query: { page: nextPage, limit, lang: currentLanguage() }
       })
       if (version !== request) return
@@ -62,9 +64,11 @@ export const useNotificationStore = defineStore('notifications', () => {
       notifications.value = data.notifications
       total.value = data.total
       unreadCount.value = data.unreadCount
+      isLoaded.value = true
       loaded = { page: nextPage, limit }
     } catch (err) {
       if (version !== request) return
+      if (import.meta.server) throw err
       console.error('Failed to fetch notifications:', err)
       error.value = 'Failed to load notifications'
       failed = { page: nextPage, limit }
@@ -200,6 +204,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     total,
     page,
     loading,
+    isLoaded,
     error,
     fetchNotifications,
     markAsRead,

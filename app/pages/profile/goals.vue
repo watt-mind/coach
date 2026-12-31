@@ -475,9 +475,7 @@
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <ClientOnly>
-            <DashboardTriggerMonitorButton />
-          </ClientOnly>
+          <DashboardTriggerMonitorButton />
           <UButton
             v-if="!showWizard"
             color="primary"

@@ -134,8 +134,9 @@
   const toast = useToast()
   const { today } = useLocalDay()
   const loadFailed = ref(false)
-  const loading = ref(true)
-  const events = ref<any[]>([])
+  const loading = usePageLoading('events')
+  const fetchPage = usePageFetch()
+  const events = usePageState<any[]>('events', () => [])
   const isEventFormOpen = ref(false)
   const editingEvent = ref<any>(null)
   const isDeleteModalOpen = ref(false)
@@ -177,13 +178,14 @@
     loading.value = true
     loadFailed.value = false
     try {
-      const data = await $fetch<any, string & {}>('/api/events')
+      const data = await fetchPage('/api/events')
       events.value = sortUpcomingFirst(data)
       currentPage.value = Math.min(
         currentPage.value,
         Math.max(1, Math.ceil(events.value.length / itemsPerPage))
       )
-    } catch {
+    } catch (error) {
+      if (import.meta.server) throw error
       loadFailed.value = true
     } finally {
       loading.value = false
@@ -251,7 +253,5 @@
     navigateTo(`/events/${id}`)
   }
 
-  onMounted(() => {
-    fetchEvents()
-  })
+  await usePageLoad('events', fetchEvents)
 </script>

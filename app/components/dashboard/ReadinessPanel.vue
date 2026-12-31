@@ -88,16 +88,13 @@
   const { t } = useTranslate('dashboard')
   const { t: tFitness } = useTranslate('fitness')
   const { formatLocalizedDate } = useLocalizedDate()
-  const { getUserLocalDate } = useFormat()
   const userStore = useUserStore()
   const integrationStore = useIntegrationStore()
 
   const settings = computed(() => userStore.user?.dashboardSettings?.fitnessCharts?.hrvRhrDual)
-  const baselineDays = computed(() => settings.value?.baselineDays || 30)
-
-  const wellness = ref<any[]>([])
-  const loading = ref(true)
-  const loadFailed = ref(false)
+  const { wellness, baselineDays, loadFailed, load: firstLoad } = useTodayWellness()
+  const load = firstLoad.reload
+  const loading = computed(() => !firstLoad.loaded.value && !loadFailed.value)
   const showStatusModal = ref(false)
 
   const { latest, isFromToday, hrv, hrvWindow, usual, usualRhr, status, statusColor } =
@@ -163,25 +160,6 @@
     ].filter(Boolean)
   )
 
-  async function load() {
-    const endDate = getUserLocalDate()
-    const startDate = new Date(endDate)
-    startDate.setUTCDate(endDate.getUTCDate() - baselineDays.value)
-    try {
-      wellness.value = await $fetch<any, string & {}>('/api/wellness', {
-        query: { startDate: startDate.toISOString(), endDate: endDate.toISOString() }
-      })
-      loadFailed.value = false
-    } catch (error) {
-      // Numbers that are already there stay; without any, a failure must not read as "no data".
-      loadFailed.value = !wellness.value.length
-      console.error('Failed to load recovery:', error)
-    } finally {
-      loading.value = false
-    }
-  }
-
-  onMounted(load)
   watch(useTodayVersion(), () => void load())
   watch(
     () => integrationStore.syncingData,

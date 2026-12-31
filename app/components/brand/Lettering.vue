@@ -2,7 +2,7 @@
   <span class="inline-flex shrink-0">
     <img
       v-if="!onDark"
-      src="/media/logo-lettering-light.svg"
+      :src="lightLettering"
       alt="Coach Watts"
       width="688"
       height="55"
@@ -11,7 +11,7 @@
       :class="sizeClass"
     />
     <img
-      src="/media/logo-lettering-dark.svg"
+      :src="darkLettering"
       alt="Coach Watts"
       width="688"
       height="55"
@@ -23,6 +23,10 @@
 </template>
 
 <script setup lang="ts">
+  // Part of the page instead of a file of its own: the logo is there with the first drawing.
+  import darkLettering from '~/assets/brand/logo-lettering-dark.svg?inline'
+  import lightLettering from '~/assets/brand/logo-lettering-light.svg?inline'
+
   /** The lettering logo: dark letters on light pages, white and bright green on dark ones. */
   withDefaults(
     defineProps<{

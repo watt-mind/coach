@@ -307,9 +307,7 @@
     return metric ? (names[metric.toLowerCase()] ?? enumLabel(metric)) : t.value('detail_none')
   }
 
-  onMounted(() => {
-    fetchData()
-  })
+  await useBrowserLoad(fetchData)
 </script>
 
 <style scoped>

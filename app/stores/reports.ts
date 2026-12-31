@@ -10,6 +10,7 @@ export const useReportStore = defineStore('report', () => {
   const status = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
   const generating = ref(false)
   const toast = useToast()
+  const fetchPage = usePageFetch()
   const { t } = useAppTranslate('report')
   const { errorText } = useAppServerMessage()
 
@@ -30,7 +31,9 @@ export const useReportStore = defineStore('report', () => {
     // A next page belongs to the list it continues, and only the newest reload replaces it.
     const outdated = () => (append ? version !== listVersion : reload !== latestReload)
     try {
-      const data = await ($fetch as any)('/api/reports', { query: { limit: pageSize + 1, offset } })
+      const data = await fetchPage('/api/reports', {
+        query: { limit: pageSize + 1, offset }
+      })
       if (outdated()) return
       if (!append) listVersion++
       const page = data.slice(0, pageSize)
@@ -48,6 +51,7 @@ export const useReportStore = defineStore('report', () => {
       hasMore.value = data.length > pageSize
       status.value = 'success'
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Error fetching reports:', error)
       if (outdated()) return
       if (append) toast.add({ title: t('list_error_title'), color: 'error' })

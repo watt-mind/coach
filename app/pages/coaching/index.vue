@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
           </div>
         </template>
       </UDashboardNavbar>
@@ -150,13 +148,14 @@
   })
 
   const toast = useToast()
-  const loading = ref(true)
-  const pendingRequestCount = ref(0)
-  const overviewData = ref<any>({
+  const loading = usePageLoading('coaching')
+  const fetchPage = usePageFetch()
+  const pendingRequestCount = usePageState('coaching:pendingRequestCount', () => 0)
+  const overviewData = usePageState<any>('coaching:overviewData', () => ({
     athletes: [],
     feed: [],
     weekDays: []
-  })
+  }))
 
   const labels = computed(() =>
     athleteLabels(
@@ -189,7 +188,7 @@
   async function fetchData() {
     loading.value = true
     try {
-      const data = await $fetch<any, string & {}>('/api/coaching/overview')
+      const data = await fetchPage('/api/coaching/overview')
       overviewData.value = data
       pendingRequestCount.value =
         typeof (data as any)?.pendingRequestCount === 'number'
@@ -198,7 +197,7 @@
 
       if (overviewData.value.athletes.length === 0 && pendingRequestCount.value === 0) {
         try {
-          const requests = await $fetch<any, string & {}>('/api/coaching/athletes/requests')
+          const requests = await fetchPage('/api/coaching/athletes/requests')
           pendingRequestCount.value = Array.isArray(requests) ? requests.length : 0
         } catch {
           // Requests endpoint may be unavailable for some roles; keep overview CTA as-is.
@@ -214,6 +213,8 @@
       // at all (neither role) keep seeing the coach empty state so the
       // "Add Athlete" onboarding path stays reachable.
       if (overviewData.value.athletes.length === 0 && pendingRequestCount.value === 0) {
+        // May lead to another page, which is for the browser to open
+        if (import.meta.server) return false
         try {
           const coaches = await $fetch<any, string & {}>('/api/coaching/coaches')
           const isPureAthlete = Array.isArray(coaches) && coaches.length > 0
@@ -227,6 +228,7 @@
         }
       }
     } catch (e) {
+      if (import.meta.server) throw e
       console.error(e)
       toast.add({ title: t.value('index_toast_load_failed'), color: 'error' })
     } finally {
@@ -234,5 +236,5 @@
     }
   }
 
-  onMounted(fetchData)
+  await usePageLoad('coaching', fetchData)
 </script>

@@ -7,7 +7,7 @@ import Report from '../../../../app/pages/report/[id].vue'
 mockNuxtImport('useRoute', () => () => ({ params: { id: 'weekly' } }))
 mockNuxtImport('useReportI18n', () => () => ({ tr: (key: string) => key }))
 mockNuxtImport('useFormat', () => () => ({ formatDate: () => '' }))
-mockNuxtImport('useRequestFetch', () => () => async () => ({
+mockNuxtImport('usePageFetch', () => () => async () => ({
   id: 'weekly',
   status: 'COMPLETED',
   type: 'WEEKLY_ANALYSIS',

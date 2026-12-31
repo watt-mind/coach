@@ -94,17 +94,7 @@
   const { t } = useTranslate('dashboard')
   const toast = useToast()
 
-  interface DashboardSystemMessage {
-    id: string
-    title?: string | null
-    content?: string | null
-    type?: string | null
-    targetUrl?: string | null
-    actionLabel?: string | null
-  }
-
-  const message = ref<DashboardSystemMessage | null>(null)
-  const parsedContent = ref('')
+  const { message, html: parsedContent } = useTodaySystemMessage()
   const isShareModalOpen = ref(false)
   const hasShareModalOpened = useOpenedOnce(isShareModalOpen)
   const { trackSharePromptView } = useAnalytics()
@@ -124,25 +114,15 @@
   const isShare = computed(() => message.value?.type === 'SHARE')
   const variant = 'subtle'
 
-  async function fetchMessage() {
-    try {
-      const { message: msg } = (await ($fetch as any)('/api/system-messages/latest')) as {
-        message: DashboardSystemMessage | null
-      }
-      if (msg?.content) {
-        const { marked } = await import('marked')
-        parsedContent.value = marked.parse(msg.content) as string
-      } else {
-        parsedContent.value = ''
-      }
-      message.value = msg
-      if (msg?.type === 'SHARE') {
-        trackSharePromptView('SHARE')
-      }
-    } catch (e) {
-      console.error('Failed to fetch system message', e)
-    }
-  }
+  onMounted(() => {
+    watch(
+      () => message.value?.type === 'SHARE' && message.value.id,
+      (id) => {
+        if (id) trackSharePromptView('SHARE')
+      },
+      { immediate: true }
+    )
+  })
 
   function openShareModal() {
     isShareModalOpen.value = true
@@ -190,6 +170,4 @@
       toast.add({ title: t.value('system_message_dismiss_failed'), color: 'error' })
     }
   }
-
-  onMounted(fetchMessage)
 </script>

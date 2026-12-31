@@ -1,6 +1,6 @@
 <template>
   <div class="pmc-chart w-full">
-    <USkeleton v-if="loading" class="h-80 w-full" />
+    <USkeleton v-if="loading" class="h-[26rem] w-full sm:h-[30rem]" />
 
     <p v-else-if="error" class="py-8 text-center text-sm font-medium text-error">{{ error }}</p>
 
@@ -45,23 +45,27 @@
         </span>
       </div>
       <div class="relative h-44 sm:h-60">
-        <Line
-          :key="`pmc-load-${chartSettings.smooth}-${chartSettings.yScale}`"
-          :data="loadData"
-          :options="loadOptions"
-          :plugins="[ChartDataLabels, endLabelsPlugin]"
-        />
+        <ClientOnly>
+          <Line
+            :key="`pmc-load-${chartSettings.smooth}-${chartSettings.yScale}`"
+            :data="loadData"
+            :options="loadOptions"
+            :plugins="[ChartDataLabels, endLabelsPlugin]"
+          />
+        </ClientOnly>
       </div>
       <p class="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted">
         <span class="size-2 rounded-full bg-line-amber" />{{ t('pmc_form') }}
       </p>
       <div class="relative h-24">
-        <Line
-          :key="`pmc-form-${chartSettings.smooth}`"
-          :data="formData"
-          :options="formOptions"
-          :plugins="[endLabelsPlugin]"
-        />
+        <ClientOnly>
+          <Line
+            :key="`pmc-form-${chartSettings.smooth}`"
+            :data="formData"
+            :options="formOptions"
+            :plugins="[endLabelsPlugin]"
+          />
+        </ClientOnly>
       </div>
     </div>
 
@@ -148,10 +152,6 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const userStore = useUserStore()
   const theme = useTheme()
-  const loading = ref(true)
-  const error = ref<string | null>(null)
-  const pmcData = ref<any>(null)
-  const rawWellnessEvents = ref<RecoveryContextItem[]>([])
   const withLabels = useRecoveryContextLabels()
   const { timezone } = useFormat()
   const wellnessEvents = computed<WellnessOverlayEvent[]>(() =>
@@ -299,36 +299,30 @@
     showExplanation.value = true
   }
 
-  // Only the answer for the latest selection may be shown
-  let latestRequest = 0
-
   // Fetch PMC data
-  async function fetchPMCData() {
-    const request = ++latestRequest
-    loading.value = true
-    error.value = null
-
-    try {
-      const days = props.days || 90
-      const [data, eventData] = await Promise.all([
-        $fetch<any, string & {}>('/api/performance/pmc', {
-          query: { days: String(days), displayMode: trainingLoadDisplayMode.value }
+  const fetchPage = usePageFetch()
+  const days = computed(() => String(props.days || 90))
+  const {
+    data: answer,
+    pending: loading,
+    error: failure
+  } = usePageData<{ pmc: any; events: RecoveryContextItem[] }>(
+    () => `pmc-chart:${days.value}:${trainingLoadDisplayMode.value}`,
+    async () => {
+      const [pmc, events] = await Promise.all([
+        fetchPage('/api/performance/pmc', {
+          query: { days: days.value, displayMode: trainingLoadDisplayMode.value }
         }),
-        $fetch<any, string & {}>('/api/recovery-context', {
-          query: { days: String(days) }
-        })
+        fetchPage('/api/recovery-context', { query: { days: days.value } })
       ])
-      if (request !== latestRequest) return
-      pmcData.value = data
-      rawWellnessEvents.value = eventData || []
-    } catch (e: any) {
-      console.error('Error fetching PMC data:', e)
-      if (request !== latestRequest) return
-      error.value = errorText(e) || t.value('pmc_load_error')
-    } finally {
-      if (request === latestRequest) loading.value = false
+      return { pmc, events: events || [] }
     }
-  }
+  )
+  const pmcData = computed<any>(() => answer.value?.pmc ?? null)
+  const rawWellnessEvents = computed(() => answer.value?.events ?? [])
+  const error = computed(() =>
+    failure.value && !answer.value ? errorText(failure.value) || t.value('pmc_load_error') : null
+  )
 
   const hasLoad = computed(() => (pmcData.value?.data || []).some((day: any) => day.ctl || day.atl))
 
@@ -486,12 +480,4 @@
   })
 
   // Watch for days prop changes
-  watch([() => props.days, trainingLoadDisplayMode], () => {
-    fetchPMCData()
-  })
-
-  // Load data on mount
-  onMounted(() => {
-    fetchPMCData()
-  })
 </script>

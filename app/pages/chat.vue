@@ -2341,10 +2341,8 @@
           </template>
           <template #right>
             <LayoutPageNavbarActions :overflow-items="chatOverflowItems">
-              <ClientOnly>
-                <DashboardTriggerMonitorButton />
-                <NotificationDropdown />
-              </ClientOnly>
+              <DashboardTriggerMonitorButton />
+              <NotificationDropdown />
               <UDropdownMenu :items="chatMenuItems" :content="{ align: 'end' }">
                 <UButton
                   color="neutral"

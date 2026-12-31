@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
   import tokens from '~~/shared/colors/tokens.json'
   const colorMode = useColorMode()
 
@@ -22,6 +23,14 @@
       { key: 'theme-color', name: 'theme-color', content: color }
     ],
     link: [
+      // Text in the fallback font has other widths, so lines would move when the font arrives.
+      {
+        rel: 'preload',
+        as: 'font',
+        type: 'font/woff2',
+        href: interLatin,
+        crossorigin: 'anonymous'
+      },
       { rel: 'icon', href: '/favicon.ico' },
       { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
       { rel: 'manifest', href: '/manifest.json' }
@@ -39,6 +48,7 @@
     <ClientOnly>
       <CoachingBanner />
     </ClientOnly>
+    <NuxtLoadingIndicator color="var(--ui-primary)" :height="2" :throttle="150" />
     <NuxtRouteAnnouncer />
     <NuxtLayout>
       <NuxtPage />

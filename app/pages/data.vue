@@ -9,9 +9,7 @@
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <ClientOnly>
-            <DashboardTriggerMonitorButton />
-          </ClientOnly>
+          <DashboardTriggerMonitorButton />
         </template>
       </UDashboardNavbar>
 
@@ -141,7 +139,8 @@
           <div class="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">
             <div class="text-center">
               <div class="text-3xl font-semibold text-highlighted">
-                {{ dataSummary.workouts }}
+                <USkeleton v-if="loading" class="mx-auto h-9 w-16" />
+                <template v-else>{{ dataSummary.workouts }}</template>
               </div>
               <div class="text-sm text-toned mt-1">
                 {{ tr('data_summary_workouts', 'Workouts') }}
@@ -150,7 +149,8 @@
 
             <div class="text-center">
               <div class="text-3xl font-semibold text-highlighted">
-                {{ dataSummary.wellness }}
+                <USkeleton v-if="loading" class="mx-auto h-9 w-16" />
+                <template v-else>{{ dataSummary.wellness }}</template>
               </div>
               <div class="text-sm text-toned mt-1">
                 {{ tr('data_summary_wellness', 'Wellness Entries') }}
@@ -159,7 +159,8 @@
 
             <div class="text-center">
               <div class="text-3xl font-semibold text-highlighted">
-                {{ dataSummary.plannedWorkouts }}
+                <USkeleton v-if="loading" class="mx-auto h-9 w-16" />
+                <template v-else>{{ dataSummary.plannedWorkouts }}</template>
               </div>
               <div class="text-sm text-toned mt-1">
                 {{ tr('data_summary_planned', 'Planned Workouts') }}
@@ -168,7 +169,8 @@
 
             <div class="text-center">
               <div class="text-3xl font-semibold text-highlighted">
-                {{ dataSummary.nutrition }}
+                <USkeleton v-if="loading" class="mx-auto h-9 w-16" />
+                <template v-else>{{ dataSummary.nutrition }}</template>
               </div>
               <div class="text-sm text-toned mt-1">
                 {{ tr('data_summary_nutrition', 'Nutrition Entries') }}
@@ -194,9 +196,7 @@
             </p>
           </div>
 
-          <div v-if="loading" class="p-8 text-center text-toned">
-            {{ tr('data_loading', 'Loading...') }}
-          </div>
+          <UiRowsSkeleton v-if="loading" :rows="14" />
 
           <div v-else-if="fitnessData.length === 0" class="p-8 text-center text-toned">
             <template v-if="hasWellnessSource">
@@ -351,9 +351,7 @@
             </h2>
           </div>
 
-          <div v-if="loading" class="p-8 text-center text-toned">
-            {{ tr('data_loading', 'Loading...') }}
-          </div>
+          <UiRowsSkeleton v-if="loading" :rows="10" />
 
           <div v-else-if="plannedWorkouts.length === 0" class="p-8 text-center text-toned">
             {{
@@ -474,9 +472,7 @@
             </p>
           </div>
 
-          <div v-if="loading" class="p-8 text-center text-toned">
-            {{ tr('data_loading', 'Loading...') }}
-          </div>
+          <UiRowsSkeleton v-if="loading" :rows="5" />
 
           <div v-else-if="events.length === 0" class="p-8 text-center text-toned">
             {{
@@ -590,9 +586,7 @@
             </div>
           </div>
 
-          <div v-if="loading" class="p-8 text-center text-toned">
-            {{ tr('data_loading', 'Loading...') }}
-          </div>
+          <UiRowsSkeleton v-if="loading" :rows="15" />
 
           <div v-else-if="recentWorkouts.length === 0" class="p-8 text-center text-toned">
             {{ tr('data_workouts_empty', 'No workouts found. Sync your data to get started.') }}
@@ -789,9 +783,7 @@
             </div>
           </div>
 
-          <div v-if="loading" class="p-8 text-center text-toned">
-            {{ tr('data_loading', 'Loading...') }}
-          </div>
+          <UiRowsSkeleton v-if="loading" :rows="14" />
 
           <div v-else-if="nutritionData.length === 0" class="p-8 text-center text-toned">
             <template v-if="hasNutritionSource">
@@ -1039,30 +1031,31 @@
   )
   const hasNutritionSource = computed(() => hasSource(['yazio', 'fitbit'], 'nutrition:write'))
 
-  const loading = ref(true)
+  const loading = usePageLoading('data')
+  const fetchPage = usePageFetch()
 
-  const recentWorkouts = ref<any[]>([])
-  const plannedWorkouts = ref<any[]>([])
-  const events = ref<any[]>([])
-  const fitnessData = ref<any[]>([])
-  const nutritionData = ref<any[]>([])
+  const recentWorkouts = usePageState<any[]>('data:recentWorkouts', () => [])
+  const plannedWorkouts = usePageState<any[]>('data:plannedWorkouts', () => [])
+  const events = usePageState<any[]>('data:events', () => [])
+  const fitnessData = usePageState<any[]>('data:fitnessData', () => [])
+  const nutritionData = usePageState<any[]>('data:nutritionData', () => [])
 
   // Pagination state
   const fitnessPage = ref(1)
   const fitnessItemsPerPage = 14
-  const fitnessTotalItems = ref(0)
+  const fitnessTotalItems = usePageState('data:fitnessTotalItems', () => 0)
 
   const plannedWorkoutsPage = ref(1)
   const plannedWorkoutsItemsPerPage = 10
-  const plannedWorkoutsTotalItems = ref(0)
+  const plannedWorkoutsTotalItems = usePageState('data:plannedWorkoutsTotalItems', () => 0)
 
   const workoutsPage = ref(1)
   const workoutsItemsPerPage = 15
-  const workoutsTotalItems = ref(0)
+  const workoutsTotalItems = usePageState('data:workoutsTotalItems', () => 0)
 
   const nutritionPage = ref(1)
   const nutritionItemsPerPage = 14
-  const nutritionTotalItems = ref(0)
+  const nutritionTotalItems = usePageState('data:nutritionTotalItems', () => 0)
 
   const dataSummary = computed(() => ({
     workouts: workoutsTotalItems.value,
@@ -1146,7 +1139,7 @@
   // years of complete days are megabytes.
   let wellnessRequest: Promise<any> | null = null
   function fetchAllWellness() {
-    wellnessRequest ??= $fetch<any, string & {}>('/api/wellness', {
+    wellnessRequest ??= fetchPage('/api/wellness', {
       query: { allTime: true, compact: true }
     })
       // Without an id: a weight that was moved to a day without a record
@@ -1161,11 +1154,10 @@
   const workoutRequest = createLatestRequest(() => null)
   async function fetchRecentWorkouts() {
     const isLatest = workoutRequest.begin()
-    loading.value = true
     let page = workoutsPage.value
     try {
       // Fetch total count
-      const { count } = await $fetch<any, string & {}>('/api/workouts/count')
+      const { count } = await fetchPage('/api/workouts/count')
       if (!isLatest()) return
       workoutsTotalItems.value = count
       page = existingPage(workoutsPage.value, count, workoutsItemsPerPage)
@@ -1173,7 +1165,7 @@
 
       // Fetch current page
       const offset = (page - 1) * workoutsItemsPerPage
-      const workouts = await $fetch<any, string & {}>('/api/workouts', {
+      const workouts = await fetchPage('/api/workouts', {
         query: {
           limit: workoutsItemsPerPage,
           offset
@@ -1184,10 +1176,9 @@
       recentWorkouts.value = workouts
       loadedPages.workouts = page
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Error fetching workouts:', error)
       if (isLatest()) restoreLoadedPage('workouts', workoutsPage, page, fetchRecentWorkouts)
-    } finally {
-      if (isLatest()) loading.value = false
     }
   }
 
@@ -1196,7 +1187,7 @@
     const isLatest = plannedRequest.begin()
     const page = plannedWorkoutsPage.value
     try {
-      const planned = await $fetch<any, string & {}>('/api/planned-workouts')
+      const planned = await fetchPage('/api/planned-workouts')
       if (!isLatest()) return
       plannedWorkoutsTotalItems.value = planned.length
       plannedWorkoutsPage.value = existingPage(
@@ -1209,6 +1200,7 @@
       plannedWorkouts.value = planned.slice(start, end)
       loadedPages.planned = plannedWorkoutsPage.value
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Error fetching planned workouts:', error)
       if (isLatest()) restoreLoadedPage('planned', plannedWorkoutsPage, page, fetchPlannedWorkouts)
     }
@@ -1217,8 +1209,9 @@
   // Fetch racing events
   async function fetchEvents() {
     try {
-      events.value = await ($fetch as any)('/api/events')
+      events.value = await fetchPage('/api/events')
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Error fetching events:', error)
     }
   }
@@ -1234,9 +1227,7 @@
         ranges.push({ startDate: date, endDate: date })
       }
     }
-    const days = await Promise.all(
-      ranges.map((query) => $fetch<any, string & {}>('/api/wellness', { query }))
-    )
+    const days = await Promise.all(ranges.map((query) => fetchPage('/api/wellness', { query })))
     return days.flat()
   }
 
@@ -1264,6 +1255,7 @@
       fitnessData.value = shown.map((day: any) => completeById.get(day.id) ?? day)
       loadedPages.fitness = page
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Error fetching fitness data:', error)
       if (isLatest()) restoreLoadedPage('fitness', fitnessPage, page, fetchFitnessData)
     }
@@ -1274,7 +1266,7 @@
     const isLatest = nutritionRequest.begin()
     const page = nutritionPage.value
     try {
-      const response: any = await $fetch<any, string & {}>('/api/nutrition', {
+      const response: any = await fetchPage('/api/nutrition', {
         query: {
           limit: nutritionItemsPerPage,
           offset: (page - 1) * nutritionItemsPerPage,
@@ -1291,6 +1283,7 @@
       nutritionData.value = response.nutrition || []
       loadedPages.nutrition = page
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Error fetching nutrition data:', error)
       if (isLatest()) restoreLoadedPage('nutrition', nutritionPage, page, fetchNutritionData)
     }
@@ -1509,7 +1502,7 @@
   }
 
   async function loadTables() {
-    await Promise.all([
+    await loadAll([
       fetchRecentWorkouts(),
       fetchFitnessData(),
       fetchPlannedWorkouts(),
@@ -1524,9 +1517,9 @@
     await loadTables()
   })
 
-  onMounted(async () => {
-    void integrationStore.fetchStatus()
-    await loadTables()
+  await usePageLoad('data', async () => {
+    await loadAll([integrationStore.fetchStatus(), loadTables()])
+    loading.value = false
   })
 </script>
 

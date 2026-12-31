@@ -6,9 +6,7 @@
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <ClientOnly>
-            <DashboardTriggerMonitorButton />
-          </ClientOnly>
+          <DashboardTriggerMonitorButton />
         </template>
       </UDashboardNavbar>
     </template>
@@ -204,7 +202,7 @@
   import PlanWizard from '~/components/plans/PlanWizard.vue'
   import { firstOpenWeek } from '~/utils/first-open-week'
   import { trackStartedRun } from '~/composables/useUserRuns'
-  import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
+  import { ACTIVE_STATUSES, type TriggerRun } from '~/utils/user-runs-client'
   import PlanDashboard from '~/components/plans/PlanDashboard.vue'
 
   const { t } = useTranslate('plans')
@@ -226,7 +224,10 @@
   const isShareModalOpen = ref(false)
   const shareExpiryValue = ref('2592000')
 
-  const { data, status, refresh } = (await (useFetch as any)('/api/plans/active')) as any
+  const fetchPage = usePageFetch()
+  const { data, status, refresh } = await usePageData<any>('active-plan', () =>
+    fetchPage('/api/plans/active')
+  )
   // A failed reload empties `data`; what was loaded before stays on screen.
   const loaded = ref<any>(data.value)
   watch(
@@ -300,6 +301,10 @@
   const BLOCK_TASK = 'generate-training-block'
   const { serverError } = useServerMessage()
   const { runs, isLoading: isLoadingRuns, refresh: refreshRuns } = useUserRuns()
+  /** What ran when the page was opened, so that the notice about phases does not come in later. */
+  const { data: runsAtOpening } = await usePageData<TriggerRun[]>('plan-runs', () =>
+    fetchPage('/api/runs/active')
+  )
   const hasLoadedRuns = ref(false)
   const isRetrying = ref(false)
   /** The block of each job this page knows of: a run just started has no tags yet. */
@@ -344,10 +349,11 @@
   })
 
   const blocksToRetry = computed(() => {
-    if (!hasLoadedRuns.value) return []
+    const knownRuns = hasLoadedRuns.value ? runs.value : runsAtOpening.value
+    if (!knownRuns) return []
     // The workouts of a completed run arrive with the next load of the plan.
     const coveredIds = new Set(
-      runs.value
+      knownRuns
         .filter(
           (run) =>
             run.taskIdentifier === BLOCK_TASK &&

@@ -47,9 +47,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
           </div>
         </template>
       </UDashboardNavbar>
@@ -444,16 +442,17 @@
     return ROLE_KEYS[role] ? t.value(ROLE_KEYS[role]) : role
   }
 
-  const coaches = ref<any[]>([])
-  const teams = ref<any[]>([])
+  const coaches = usePageState<any[]>('coaching-team:coaches', () => [])
+  const teams = usePageState<any[]>('coaching-team:teams', () => [])
   const isActiveInvite = useInviteExpiry()
-  const loadedInvite = ref<any>({ status: 'NONE' })
+  const loadedInvite = usePageState<any>('coaching-team:loadedInvite', () => ({ status: 'NONE' }))
   const invite = computed(() =>
     isActiveInvite(loadedInvite.value) ? loadedInvite.value : { status: 'NONE' }
   )
 
-  const loading = ref(true)
-  const loadingTeams = ref(true)
+  const loading = usePageLoading('coaching-team')
+  const loadingTeams = loading
+  const fetchPage = usePageFetch()
   const loadingInvite = ref(false)
   const generatingInvite = ref(false)
   const removingCoach = ref(false)
@@ -491,26 +490,25 @@
 
   async function fetchData() {
     loading.value = true
-    loadingTeams.value = true
     try {
       const [coachesData, inviteData, teamsData] = await Promise.all([
-        $fetch<any, string & {}>('/api/coaching/coaches'),
+        fetchPage('/api/coaching/coaches'),
         // The invite code is withheld while acting as an athlete; load the rest of the page.
-        $fetch<any, string & {}>('/api/coaching/invite').catch((e) => {
+        fetchPage('/api/coaching/invite').catch((e) => {
           if (e?.statusCode === 403) return { status: 'NONE' }
           throw e
         }),
-        $fetch<any, string & {}>('/api/coaching/teams')
+        fetchPage('/api/coaching/teams')
       ])
       coaches.value = coachesData as any[]
       loadedInvite.value = inviteData
       teams.value = teamsData as any[]
     } catch (e) {
+      if (import.meta.server) throw e
       console.error(e)
       toast.add({ title: t.value('team_toast_load_failed'), color: 'error' })
     } finally {
       loading.value = false
-      loadingTeams.value = false
     }
   }
 
@@ -614,5 +612,5 @@
     })
   }
 
-  onMounted(fetchData)
+  await usePageLoad('coaching-team', fetchData)
 </script>

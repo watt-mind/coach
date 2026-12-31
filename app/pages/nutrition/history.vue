@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <div class="flex gap-3">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
             <UButton
               to="/nutrition"
               icon="i-ph-pulse-bold"
@@ -289,7 +287,9 @@
                 <div class="lg:col-span-2">
                   <UiFold :title="t('fueling_trajectory')" open>
                     <div class="h-[300px]">
-                      <TrendChart :data="nutritionTrendsData.nutrition" type="nutrition" />
+                      <ClientOnly>
+                        <TrendChart :data="nutritionTrendsData.nutrition" type="nutrition" />
+                      </ClientOnly>
                     </div>
                   </UiFold>
                 </div>
@@ -298,16 +298,18 @@
                 <div class="lg:col-span-1">
                   <UiFold :title="tPerformance('score_balance')" open="desktop">
                     <div class="h-[300px]">
-                      <RadarChart
-                        :scores="{
-                          overall: nutritionTrendsData.summary?.avgOverall,
-                          macroBalance: nutritionTrendsData.summary?.avgMacroBalance,
-                          quality: nutritionTrendsData.summary?.avgQuality,
-                          adherence: nutritionTrendsData.summary?.avgAdherence,
-                          hydration: nutritionTrendsData.summary?.avgHydration
-                        }"
-                        type="nutrition"
-                      />
+                      <ClientOnly>
+                        <RadarChart
+                          :scores="{
+                            overall: nutritionTrendsData.summary?.avgOverall,
+                            macroBalance: nutritionTrendsData.summary?.avgMacroBalance,
+                            quality: nutritionTrendsData.summary?.avgQuality,
+                            adherence: nutritionTrendsData.summary?.avgAdherence,
+                            hydration: nutritionTrendsData.summary?.avgHydration
+                          }"
+                          type="nutrition"
+                        />
+                      </ClientOnly>
                     </div>
                   </UiFold>
                 </div>
@@ -633,9 +635,10 @@
 
   const theme = useTheme()
   const toast = useToast()
-  const loading = ref(true)
+  const loading = usePageLoading('nutrition-history')
+  const fetchPage = usePageFetch()
   const generatingExplanations = ref(false)
-  const allNutrition = ref<any[]>([])
+  const allNutrition = usePageState<any[]>('nutrition-history:allNutrition', () => [])
   const currentPage = ref(1)
   const itemsPerPage = 20
 
@@ -657,7 +660,7 @@
   const { isRunning: analyzingNutrition, start: startAnalyses } = useAnalysisBatch(
     'analyze-nutrition',
     {
-      refresh: () => Promise.all([fetchNutrition(), refreshNuxtData('nutrition-history-trends')]),
+      refresh: () => Promise.all([fetchNutrition(), refreshNutritionTrends()]),
       announce({ completed, failure, skipped }) {
         if (skipped) {
           toast.add({
@@ -690,7 +693,7 @@
     async refresh() {
       generatingExplanations.value = false
       nutritionExplanations.value = {}
-      await Promise.all([refreshNuxtData('nutrition-history-trends'), fetchAllRecommendations()])
+      await Promise.all([refreshNutritionTrends(), fetchAllRecommendations()])
     },
     ready() {
       toast.add({
@@ -716,10 +719,10 @@
     pending: nutritionScoresLoading,
     error: nutritionTrendsError,
     refresh: refreshNutritionTrends
-  } = await useFetch('/api/scores/nutrition-trends', {
-    key: 'nutrition-history-trends',
-    query: { days: selectedPeriod }
-  })
+  } = await usePageData<any>(
+    () => `nutrition-trends:${selectedPeriod.value}`,
+    () => fetchPage('/api/scores/nutrition-trends', { query: { days: selectedPeriod.value } })
+  )
 
   // Opening the nutrition page stores a day with targets only, so a stored day is not enough.
   const isEmpty = computed(() => !loading.value && !allNutrition.value.some(hasLoggedIntake))
@@ -796,6 +799,16 @@
     loadFailed.value = false
     try {
       const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+      if (import.meta.server) {
+        // A longer history would make the page itself slow to arrive, so the browser asks for it
+        const limit = 501
+        const { nutrition } = await fetchPage('/api/nutrition', {
+          query: { limit, compact: true, endDate: today }
+        })
+        if (nutrition.length === limit) return false
+        allNutrition.value = nutrition
+        return
+      }
       // Page through the whole history: days that only hold targets would fill a fixed limit
       const history = await fetchAllPages<any>(async (offset, limit) => {
         const response: any = await $fetch<any, string & {}>('/api/nutrition', {
@@ -805,6 +818,7 @@
       })
       if (isLatest()) allNutrition.value = history
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Error fetching nutrition:', error)
       if (isLatest()) loadFailed.value = true
     } finally {
@@ -1268,7 +1282,7 @@
   })
 
   // Fetch all recommendations from stored explanations
-  const allRecommendations = ref<any[]>([])
+  const allRecommendations = usePageState<any[]>('nutrition-history:allRecommendations', () => [])
 
   function metricLabel(metric: string) {
     const keys: Record<string, string> = {
@@ -1330,15 +1344,19 @@
     if (request === latestRecommendationsRequest) allRecommendations.value = recommendations
   }
 
-  // Watch for period changes and refetch nutrition trends
   watch(selectedPeriod, async () => {
     trackTabFilterChange('nutrition_history', 'period_days', selectedPeriod.value)
-    await Promise.all([refreshNuxtData('nutrition-history-trends'), fetchAllRecommendations()])
+    await fetchAllRecommendations()
   })
 
-  // Load data on mount
-  onMounted(async () => {
-    trackNutritionView('history')
-    await Promise.all([fetchNutrition(), fetchAllRecommendations()])
+  onMounted(() => trackNutritionView('history'))
+  await usePageLoad('nutrition-history', async () => {
+    // The advice below the table does not hold up the page
+    const isLoaded = await Promise.all([
+      fetchNutrition(),
+      !import.meta.server && fetchAllRecommendations()
+    ])
+    return isLoaded[0]
   })
+  if (import.meta.client && !allRecommendations.value.length) onMounted(fetchAllRecommendations)
 </script>

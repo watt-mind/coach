@@ -8,17 +8,14 @@ mockNuxtImport('useReportI18n', () => () => ({
   tr: (key: string, fallback: string, params: any) => fallback.replace('{value}', params?.value)
 }))
 mockNuxtImport('useFormat', () => () => ({ formatDate: () => '' }))
-mockNuxtImport('useAsyncData', () => () => ({
-  data: ref({
-    status: 'COMPLETED',
-    type: 'TEMPLATE',
-    template: { name: 'Fuel for climbing' },
-    analysisJson: {
-      metrics_summary: { total_tss: 0 },
-      nutrition_summary: { avg_protein: 125, avg_fiber: 0, calories_vs_goal_pct: 95 }
-    }
-  }),
-  pending: ref(false)
+mockNuxtImport('usePageFetch', () => () => async () => ({
+  status: 'COMPLETED',
+  type: 'TEMPLATE',
+  template: { name: 'Fuel for climbing' },
+  analysisJson: {
+    metrics_summary: { total_tss: 0 },
+    nutrition_summary: { avg_protein: 125, avg_fiber: 0, calories_vs_goal_pct: 95 }
+  }
 }))
 const slots = defineComponent({ template: '<slot name="body"/><slot name="header"/><slot/>' })
 const mount = () =>

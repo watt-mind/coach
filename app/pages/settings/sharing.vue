@@ -102,8 +102,9 @@
     }))
   )
 
-  const links = ref<SharedLink[]>([])
-  const state = ref<'loading' | 'failed' | 'ready'>('loading')
+  const links = usePageState<SharedLink[]>('shared-links', () => [])
+  const state = usePageState<'loading' | 'failed' | 'ready'>('shared-links:state', () => 'loading')
+  const fetchPage = usePageFetch()
   const loadError = ref<string>()
   const stopping = ref(new Set<string>())
 
@@ -123,11 +124,12 @@
   }
 
   async function load() {
-    state.value = 'loading'
+    if (state.value === 'failed') state.value = 'loading'
     try {
-      links.value = await $fetch<any, string & {}>('/api/share/links')
+      links.value = await fetchPage('/api/share/links')
       state.value = 'ready'
     } catch (error) {
+      if (import.meta.server) throw error
       loadError.value = serverError(error)
       state.value = 'failed'
     }
@@ -155,7 +157,5 @@
     }
   }
 
-  onMounted(() => {
-    if (!coachingStore.isCoachingMode) void load()
-  })
+  if (!coachingStore.isCoachingMode) await usePageLoad('shared-links', load)
 </script>

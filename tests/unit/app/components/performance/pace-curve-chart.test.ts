@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -14,6 +14,7 @@ vi.mock('@tolgee/vue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tolgee/vue')>()),
   useTranslate: () => ({ t: ref((key: string) => `[${key}]`) })
 }))
+enableAutoUnmount(afterEach)
 afterEach(() => vi.unstubAllGlobals())
 
 const point = (distance: number, seconds: number) => ({
@@ -53,6 +54,9 @@ it('draws the pace with a gap where the period has no effort, and compares the t
 it('says so when there are no runs, and offers a retry after a failure', async () => {
   const empty = await mountWith(async () => ({ current: [], allTime: [] }))
   expect(empty.text()).toContain('[pace_curve_empty]')
+  // Another visit: what was loaded once would stay on the screen after a failure
+  empty.unmount()
+  useNuxtApp().runWithContext(clearPageState)
 
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const failed = await mountWith(async () => {

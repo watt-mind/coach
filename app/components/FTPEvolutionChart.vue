@@ -1,6 +1,6 @@
 <template>
   <div class="ftp-evolution-chart w-full">
-    <USkeleton v-if="loading" class="h-20 w-full" />
+    <USkeleton v-if="loading" class="h-[25rem] w-full sm:h-[30rem]" />
 
     <p v-else-if="error" class="py-4 text-center text-sm font-medium text-error">{{ error }}</p>
 
@@ -38,13 +38,15 @@
 
       <template v-if="hasMoved || showHistory || !hasCurrentFtp">
         <div class="relative h-52 sm:h-72">
-          <component
-            :is="chartSettings.type === 'bar' ? Bar : Line"
-            :key="`ftp-evolution-${chartSettings.type}-${chartSettings.smooth}-${chartSettings.yScale}`"
-            :data="chartData"
-            :options="chartOptions"
-            :plugins="[ChartDataLabels]"
-          />
+          <ClientOnly>
+            <component
+              :is="chartSettings.type === 'bar' ? Bar : Line"
+              :key="`ftp-evolution-${chartSettings.type}-${chartSettings.smooth}-${chartSettings.yScale}`"
+              :data="chartData"
+              :options="chartOptions"
+              :plugins="[ChartDataLabels]"
+            />
+          </ClientOnly>
         </div>
         <p class="max-w-prose text-sm text-muted">{{ t('ftp_info_text') }}</p>
       </template>
@@ -95,9 +97,6 @@
 
   const { t } = useTranslate('performance')
   const theme = useTheme()
-  const loading = ref(true)
-  const error = ref<string | null>(null)
-  const ftpData = ref<any>(null)
 
   const chartSettings = computed(() => ({
     type: 'line',
@@ -110,33 +109,26 @@
     ...props.settings
   }))
 
-  // Only the answer for the latest selection may be shown
-  let latestRequest = 0
-
   // Fetch FTP evolution data
-  async function fetchFTPData() {
-    const request = ++latestRequest
-    loading.value = true
-    error.value = null
-
-    try {
-      const data = await $fetch<any, string & {}>('/api/performance/ftp-evolution', {
+  const fetchPage = usePageFetch()
+  const {
+    data: ftpData,
+    pending: loading,
+    error: failure
+  } = usePageData<any>(
+    () => `ftp-chart:${props.months || 12}:${props.sport}:${joinTagQuery(props.tags)}`,
+    () =>
+      fetchPage('/api/performance/ftp-evolution', {
         query: {
           months: props.months || 12,
           sport: props.sport,
           tags: joinTagQuery(props.tags)
         }
       })
-      if (request !== latestRequest) return
-      ftpData.value = data
-    } catch (e: any) {
-      console.error('Error fetching FTP data:', e)
-      if (request !== latestRequest) return
-      error.value = errorText(e) || t.value('ftp_load_error')
-    } finally {
-      if (request === latestRequest) loading.value = false
-    }
-  }
+  )
+  const error = computed(() =>
+    failure.value && !ftpData.value ? errorText(failure.value) || t.value('ftp_load_error') : null
+  )
 
   const estimates = computed<any[]>(() =>
     chartSettings.value.showEstimatedFtp ? ftpData.value?.estimatedData || [] : []
@@ -354,17 +346,6 @@
   }))
 
   // Watch for prop changes
-  watch(
-    () => [props.months, props.sport, props.tags?.join(',')],
-    () => {
-      fetchFTPData()
-    }
-  )
-
-  // Load data on mount
-  onMounted(() => {
-    fetchFTPData()
-  })
 </script>
 
 <style scoped>

@@ -167,16 +167,12 @@
   const emit = defineEmits(['open-score-modal', 'open-training-load'])
 
   // Scores exist for any onboarded athlete, regardless of integration provider.
+  const fetchPage = usePageFetch()
   const {
     data: scoresData,
     pending: loadingScores,
     refresh: refreshScores
-  } = (useFetch as any)('/api/scores/athlete-profile', {
-    lazy: true,
-    server: false,
-    immediate: false,
-    watch: false
-  })
+  } = usePageData<any>('today-scores', () => fetchPage('/api/scores/athlete-profile'))
 
   const profileScores = computed(() => scoresData.value?.scores || null)
   const scoresHistory = computed(() => scoresData.value?.history || [])
@@ -246,16 +242,6 @@
   const pmcData = computed(() => (hasProvidedPmc.value ? props.pmcData : fetchedPmcData.value))
   const loadingPMC = computed(() =>
     hasProvidedPmc.value ? Boolean(props.pmcLoading) : fetchedLoadingPMC.value
-  )
-
-  watch(
-    isOnboarded,
-    (onboarded) => {
-      if (onboarded) {
-        void refreshScores()
-      }
-    },
-    { immediate: true }
   )
 
   watch(

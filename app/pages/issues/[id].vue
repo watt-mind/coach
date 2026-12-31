@@ -314,10 +314,8 @@
             >
               <span class="hidden sm:inline">{{ tr('issues_detail_delete', 'Delete') }}</span>
             </UButton>
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-              <NotificationDropdown />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
+            <NotificationDropdown />
           </div>
         </template>
       </UDashboardNavbar>

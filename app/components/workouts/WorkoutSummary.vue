@@ -8,6 +8,7 @@
       :unit="metricValueLabel(key) !== '-' ? metricCards[key].unit : ''"
       :icon="metricCards[key].icon"
       :icon-class="metricCards[key].iconClass"
+      :loading="loading"
       clickable
       @click="
         () => {
@@ -34,6 +35,7 @@
   type TrendItem = { previous: number; type?: TrendType }
 
   const props = defineProps<{
+    loading?: boolean
     totalWorkouts: number
     analyzedWorkouts: number
     avgScore: number | null

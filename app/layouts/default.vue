@@ -38,6 +38,7 @@
   })
 
   const userStore = useUserStore()
+  if (user.value) void usePageCredits()
   const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
   const nutritionEnabled = computed(
     () =>

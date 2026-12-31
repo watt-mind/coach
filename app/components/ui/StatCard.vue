@@ -14,7 +14,10 @@
         <UIcon v-if="icon" :name="icon" class="size-4 shrink-0 text-primary" />
       </slot>
     </div>
-    <USkeleton v-if="loading" class="h-8 w-16" />
+    <template v-if="loading">
+      <USkeleton class="h-8 w-16" />
+      <USkeleton v-if="$slots.default" class="mt-1 h-4 w-24 max-w-full" />
+    </template>
     <div v-else class="flex flex-wrap items-baseline gap-x-1">
       <span class="text-2xl font-semibold text-highlighted tabular-nums">{{ value }}</span>
       <span v-if="unit" class="text-sm text-muted">{{ unit }}</span>

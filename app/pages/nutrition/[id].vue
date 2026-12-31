@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
             <UButton
               v-if="nutrition && !nutrition.isManualLock"
               icon="i-ph-plus-bold"
@@ -658,10 +656,8 @@
     { statuses: GENERATION_FAILURE_STATUSES }
   )
 
-  onMounted(async () => {
-    trackNutritionView('detail')
-    await load()
-  })
+  onMounted(() => trackNutritionView('detail'))
+  await usePageLoad(`nutrition-day:${route.params.id}`, load)
 
   watch(energyViewIdx, (tab) => {
     const view = tab === '0' ? 'percent' : tab === '1' ? 'kcal' : 'carbs'

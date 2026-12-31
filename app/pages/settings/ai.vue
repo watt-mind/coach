@@ -98,11 +98,9 @@
       />
     </fieldset>
 
-    <ClientOnly>
-      <SettingsAiQuotas />
-      <SettingsAiUsageCharts />
-      <SettingsAiUsageHistory />
-    </ClientOnly>
+    <SettingsAiQuotas />
+    <SettingsAiUsageCharts />
+    <SettingsAiUsageHistory />
   </div>
 </template>
 
@@ -139,14 +137,15 @@
   const hasSuccessBypass = computed(() => route.query.success === 'true')
   const { updateCachedVoiceSettings } = useChatVoiceSettings()
 
-  // Fetch AI settings
-  const { data: aiSettings, refresh: refreshSettings } = await useFetch('/api/settings/ai', {
-    lazy: true,
-    server: false
-  })
+  const fetchPage = usePageFetch()
+  const { data: aiSettings, refresh: refreshSettings } = await usePageData<any>('settings-ai', () =>
+    fetchPage('/api/settings/ai')
+  )
 
   // The mobile app asks for this permission and lets the athlete withdraw it.
-  const { data: aiConsent } = await useFetch('/api/user/ai-consent', { lazy: true, server: false })
+  const { data: aiConsent } = await usePageData<any>('ai-consent', () =>
+    fetchPage('/api/user/ai-consent')
+  )
   const allowingAi = ref(false)
 
   async function allowAi() {

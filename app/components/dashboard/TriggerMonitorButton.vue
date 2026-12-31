@@ -5,6 +5,7 @@
       variant="ghost"
       size="sm"
       icon="i-ph-queue-bold"
+      class="relative"
       :aria-label="
         activeRunCount > 0 ? `${t('navbar_tasks')}, ${activeRunCount}` : t('navbar_tasks')
       "
@@ -15,7 +16,12 @@
       "
     >
       <template v-if="activeRunCount > 0" #trailing>
-        <UBadge color="primary" size="xs" :ui="{ base: 'rounded-full' }" class="-ml-1">
+        <UBadge
+          color="primary"
+          size="xs"
+          :ui="{ base: 'rounded-full' }"
+          class="absolute -right-1 -top-1"
+        >
           {{ activeRunCount }}
         </UBadge>
       </template>

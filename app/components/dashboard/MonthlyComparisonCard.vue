@@ -28,12 +28,14 @@
       </div>
     </template>
 
-    <div v-if="pending" class="h-[300px] flex items-center justify-center">
-      <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
+    <div v-if="pending" class="flex flex-1 flex-col gap-4">
+      <USkeleton class="h-8 w-64 max-w-full" />
+      <USkeleton class="min-h-[280px] w-full flex-1" />
+      <USkeleton class="h-11 w-full" />
     </div>
 
     <div
-      v-else-if="error"
+      v-else-if="error && !data"
       class="h-[300px] flex flex-col items-center justify-center text-center p-4"
     >
       <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mb-2" />
@@ -89,7 +91,7 @@
       </div>
     </div>
 
-    <template v-if="!pending && !error && data && dashboardSettings.showFooter !== false" #footer>
+    <template v-if="data && dashboardSettings.showFooter !== false" #footer>
       <dl class="grid grid-cols-3 gap-4 border-t border-default pt-4">
         <div>
           <dt class="text-xs text-muted">{{ currentMonthName }}</dt>
@@ -292,12 +294,11 @@
   })
 
   // Data Fetching
-  const { data, pending, error, refresh } = (useFetch as any)('/api/stats/monthly-comparison', {
-    query: {
-      sport: computed(() => selectedSport.value)
-    },
-    watch: [selectedSport]
-  })
+  const fetchPage = usePageFetch()
+  const { data, pending, error, refresh } = usePageData<any>(
+    () => `monthly-comparison:${selectedSport.value}`,
+    () => fetchPage('/api/stats/monthly-comparison', { query: { sport: selectedSport.value } })
+  )
 
   watch(useTodayVersion(), () => refresh())
 

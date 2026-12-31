@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-3">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
             <UButton
               v-if="hasRecommendations"
               icon="i-ph-trash-bold"
