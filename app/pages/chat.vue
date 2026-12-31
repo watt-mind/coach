@@ -2404,6 +2404,8 @@
 
         <!-- Chat Area -->
         <div class="flex-1 flex min-w-0 min-h-0 flex-col overflow-hidden">
+          <ChatReviewNotice v-show="!keyboardOpen" />
+
           <!-- Read-only Banner -->
           <div v-if="isCurrentRoomReadOnly" class="p-2 sm:p-4 border-b bg-warning/5">
             <UAlert

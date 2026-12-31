@@ -1,0 +1,61 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
+import ChatReviewNotice from '../../../../app/components/chat/ChatReviewNotice.vue'
+
+const { store } = vi.hoisted(() => ({
+  store: { current: { notifications: [] as any[], markAsRead: vi.fn() } }
+}))
+mockNuxtImport('useNotificationStore', () => () => store.current as any)
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tolgee/vue')>()),
+  useTranslate: () => ({ t: (key: string) => key })
+}))
+
+const notice = {
+  id: 'n1',
+  title: 'Some chats are reviewed',
+  message: 'To opt out, write to support@coachwatts.com.',
+  link: '/privacy#quality-review'
+}
+const api = vi.fn()
+
+async function open() {
+  const wrapper = await mountSuspended(ChatReviewNotice)
+  await flushPromises()
+  return wrapper
+}
+
+beforeEach(() => {
+  store.current = reactive({ notifications: [], markAsRead: vi.fn() })
+  api.mockReset().mockResolvedValue({ notice })
+  vi.stubGlobal('$fetch', api)
+})
+
+it('shows how to opt out, and counts as read only after OK', async () => {
+  const wrapper = await open()
+  expect(wrapper.text()).toContain('support@coachwatts.com')
+  expect(wrapper.find('a').attributes('href')).toBe('/privacy#quality-review')
+  expect(store.current.markAsRead).not.toHaveBeenCalled()
+
+  await wrapper.find('button').trigger('click')
+  expect(store.current.markAsRead).toHaveBeenCalledWith('n1')
+  expect(wrapper.find('section').exists()).toBe(false)
+})
+
+it('goes away when the notice is read in the inbox', async () => {
+  const wrapper = await open()
+  store.current.notifications = [{ id: 'n1', read: true }]
+  await flushPromises()
+  expect(wrapper.find('section').exists()).toBe(false)
+})
+
+it.each([() => Promise.resolve({ notice: null }), () => Promise.reject(new Error('down'))])(
+  'shows nothing without a notice',
+  async (answer) => {
+    api.mockImplementation(answer)
+    expect((await open()).find('section').exists()).toBe(false)
+  }
+)

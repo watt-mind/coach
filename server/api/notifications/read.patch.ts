@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
-import { AI_DATA_NOTICE_EVENT } from '../../utils/chat/review-notice-link'
+import { AI_DATA_NOTICE_EVENT, isAthleteThemselves } from '../../utils/chat/review-notice-link'
 import {
   markAllNotificationsAsRead,
   markNotificationAsRead,
@@ -14,13 +14,9 @@ export default defineEventHandler(async (event) => {
   const body = (await readBody(event)) ?? {}
   const { id, all } = body
 
-  // The chat review starts once the athlete has read this notice, so nobody else can do it for them.
-  const { authType, session, isOfficialApp } = event.context
-  const isAthlete =
-    authType === 'session'
-      ? !session?.user?.isCoaching && !session?.user?.isImpersonating
-      : authType === 'oauth' && isOfficialApp
-  const athleteOnly = isAthlete ? undefined : notificationEventId(userId, AI_DATA_NOTICE_EVENT)
+  const athleteOnly = isAthleteThemselves(event)
+    ? undefined
+    : notificationEventId(userId, AI_DATA_NOTICE_EVENT)
 
   if (all) {
     await markAllNotificationsAsRead(userId, athleteOnly)
