@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { AI_DATA_NOTICE_EVENT, isAthleteThemselves } from '../../utils/chat/review-notice-link'
+import { prisma } from '../../utils/db'
 import {
   markAllNotificationsAsRead,
   markNotificationAsRead,
@@ -14,17 +15,17 @@ export default defineEventHandler(async (event) => {
   const body = (await readBody(event)) ?? {}
   const { id, all } = body
 
-  const athleteOnly = isAthleteThemselves(event)
-    ? undefined
-    : notificationEventId(userId, AI_DATA_NOTICE_EVENT)
+  const noticeId = notificationEventId(userId, AI_DATA_NOTICE_EVENT)
 
   if (all) {
-    await markAllNotificationsAsRead(userId, athleteOnly)
-    return { success: true }
+    // The lists cut its text off, so it stays unread until the athlete opens it or presses OK
+    await markAllNotificationsAsRead(userId, noticeId)
+    const unreadCount = await prisma.userNotification.count({ where: { userId, read: false } })
+    return { success: true, unreadCount }
   }
 
   if (id) {
-    if (id === athleteOnly) return { success: true }
+    if (id === noticeId && !isAthleteThemselves(event)) return { success: true }
     const result = await markNotificationAsRead(userId, id)
     if (result.count === 0) {
       throw createError({

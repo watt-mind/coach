@@ -98,7 +98,11 @@ describe('notice about who works with data for the AI features', () => {
     expect(rows.get(notice.id).read).toBe(false)
     expect(rows.get('other').read).toBe(true)
 
-    await read({ authType: 'oauth', isOfficialApp: true })
+    const official = { authType: 'oauth', isOfficialApp: true }
+    await read(official)
+    expect(rows.get(notice.id).read).toBe(false)
+    body = { id: notice.id }
+    await read(official)
     expect(rows.get(notice.id).read).toBe(true)
   })
 

@@ -29,7 +29,7 @@
   async function confirm() {
     if (!notice.value) return
     confirmed.value = true
-    await notificationStore.markAsRead(notice.value.id)
+    confirmed.value = await notificationStore.markAsRead(notice.value.id)
   }
 </script>
 
@@ -40,8 +40,8 @@
     class="m-2 shrink-0 rounded-xl border border-default bg-default p-3 sm:mx-0 sm:p-4"
     data-testid="chat-review-notice"
   >
-    <div class="mx-auto flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-start">
-      <div class="min-w-0 flex-1 space-y-1">
+    <div class="mx-auto flex max-h-[40dvh] max-w-3xl flex-col gap-3 sm:flex-row sm:items-start">
+      <div class="max-h-full min-h-0 min-w-0 flex-1 space-y-1 overflow-y-auto">
         <h2 id="chat-review-notice-title" class="text-sm font-semibold text-highlighted">
           {{ notice.title }}
         </h2>

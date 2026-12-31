@@ -1,3 +1,4 @@
+import { CHAT_REVIEW_NOTICE_LINK } from '~~/shared/chat-review-notice'
 import { useEventListener } from '@vueuse/core'
 import { defineStore } from 'pinia'
 
@@ -116,6 +117,7 @@ export const useNotificationStore = defineStore('notifications', () => {
         body: { id }
       })
       if (n) optimisticReads.delete(n)
+      return true
     } catch {
       reportReadFailure()
       if (n && wasUnread && optimisticReads.delete(n)) {
@@ -123,6 +125,7 @@ export const useNotificationStore = defineStore('notifications', () => {
         if (row) row.read = false
         unreadCount.value++
       }
+      return false
     } finally {
       if (interrupted || version !== request) await fetchNotifications(page.value, currentLimit)
     }
@@ -135,15 +138,17 @@ export const useNotificationStore = defineStore('notifications', () => {
     invalidate()
     const version = request
     try {
-      await ($fetch as any)('/api/notifications/read', {
+      const data = await ($fetch as any)('/api/notifications/read', {
         method: 'PATCH',
         timeout: 60_000,
         body: { all: true }
       })
       optimisticReads.clear()
       if (version !== request) return
-      notifications.value.forEach((n) => (n.read = true))
-      unreadCount.value = 0
+      notifications.value.forEach((n) => {
+        if (n.link !== CHAT_REVIEW_NOTICE_LINK) n.read = true
+      })
+      unreadCount.value = data?.unreadCount ?? 0
     } catch {
       reportReadFailure()
     } finally {

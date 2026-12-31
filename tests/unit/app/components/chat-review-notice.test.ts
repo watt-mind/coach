@@ -29,7 +29,7 @@ async function open() {
 }
 
 beforeEach(() => {
-  store.current = reactive({ notifications: [], markAsRead: vi.fn() })
+  store.current = reactive({ notifications: [], markAsRead: vi.fn().mockResolvedValue(true) })
   api.mockReset().mockResolvedValue({ notice })
   vi.stubGlobal('$fetch', api)
 })
@@ -43,6 +43,14 @@ it('shows how to opt out, and counts as read only after OK', async () => {
   await wrapper.find('button').trigger('click')
   expect(store.current.markAsRead).toHaveBeenCalledWith('n1')
   expect(wrapper.find('section').exists()).toBe(false)
+})
+
+it('comes back when OK could not be saved', async () => {
+  store.current.markAsRead.mockResolvedValue(false)
+  const wrapper = await open()
+  await wrapper.find('button').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('section').exists()).toBe(true)
 })
 
 it('goes away when the notice is read in the inbox', async () => {
