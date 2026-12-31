@@ -74,13 +74,9 @@ test.describe('Admin Suite & RBAC', () => {
     const latestJson = await latestRes.json()
     expect(latestJson.message?.id).toBe(message.id)
 
-    // 2. Athlete navigates to /dashboard and waits for system message fetch
-    const responsePromise = authedPage.waitForResponse((resp) =>
-      resp.url().includes('/api/system-messages/latest')
-    )
+    // 2. Athlete navigates to /dashboard; the message comes with the page
     const dashboard = new DashboardPage(authedPage)
     await dashboard.goto()
-    await responsePromise
 
     // 3. Banner displays on athlete dashboard
     const bannerTitle = authedPage.getByText(msgTitle)
@@ -93,11 +89,12 @@ test.describe('Admin Suite & RBAC', () => {
     const closeButton = authedPage
       .locator('button[aria-label*="close" i], button:has(.i-ph-x-bold)')
       .first()
-    await closeButton.click()
+    // 5. Banner disappears from UI. A click before hydration does nothing.
+    await expect(async () => {
+      if (await bannerTitle.isVisible()) await closeButton.click()
+      await expect(bannerTitle).not.toBeVisible({ timeout: 2000 })
+    }).toPass()
     await dismissPromise
-
-    // 5. Banner disappears from UI
-    await expect(bannerTitle).not.toBeVisible()
 
     // 6. Verify UserSystemMessageDismissal record in DB
     const athlete = await prisma.user.findFirst({ where: { email: E2E_ATHLETE_EMAIL } })
