@@ -13,6 +13,14 @@ updates:
     groups:
       npm-minor-patch:
         update-types: ['minor', 'patch']
+    ignore:
+      # The types must match the Node version we run (package.json "engines").
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      # @nuxt/ui needs VueUse 14. A newer major here would ship both versions
+      # to the browser. Remove this once @nuxt/ui moves on.
+      - dependency-name: '@vueuse/core'
+        update-types: ['version-update:semver-major']
     labels:
       - 'dependencies'
       - 'security'
