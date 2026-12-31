@@ -56,6 +56,9 @@ export const setDateLanguageSource = (source: () => string | undefined) => {
   clientLanguage = source
 }
 
+/** The current interface language. Undefined before the Tolgee plugin has started. */
+export const currentLanguage = () => clientLanguage?.()
+
 /** The date-fns locale of the current interface language. */
 export const currentDateLocale = (): Locale => {
   if (clientLanguage) return dateLocaleFor(clientLanguage())

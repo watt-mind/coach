@@ -57,8 +57,19 @@ const NOTICE: Record<UiLocale, { title: string; message: string }> = {
   }
 }
 
+/** The notice in the language of the page, which can differ from the one of the account. */
+export function inPageLanguage<T extends { link: string | null }>(
+  notification: T,
+  lang: unknown
+): T {
+  const locale = normalizeUiLocale(lang)
+  return locale && notification.link === CHAT_REVIEW_NOTICE_LINK
+    ? { ...notification, ...NOTICE[locale] }
+    : notification
+}
+
 /** Tells an athlete once who works with their data for the AI features. Never throws. */
-export async function announceAiDataUse(userId: string) {
+export async function announceAiDataUse(userId: string, lang?: unknown) {
   try {
     const told = await prisma.userNotification.findUnique({
       where: { id: notificationEventId(userId, AI_DATA_NOTICE_EVENT) },
@@ -73,7 +84,7 @@ export async function announceAiDataUse(userId: string) {
     await createUserNotification(
       userId,
       {
-        ...NOTICE[normalizeUiLocale(user.uiLanguage) ?? 'en'],
+        ...NOTICE[normalizeUiLocale(lang) ?? normalizeUiLocale(user.uiLanguage) ?? 'en'],
         icon: 'i-ph-shield-check-bold',
         link: CHAT_REVIEW_NOTICE_LINK
       },

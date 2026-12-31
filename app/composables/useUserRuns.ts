@@ -284,13 +284,12 @@ export function useUserRuns() {
           const notificationStore = useNotificationStore()
           const inserted = notificationStore.addNotification(data.notification)
 
-          // The chat page shows this notice itself
-          const isOnPage =
-            data.notification.link === CHAT_REVIEW_NOTICE_LINK &&
-            window.location.pathname === '/chat'
+          // This one stays above the chat until it is read, and came in the account's language
+          const isReviewNotice = data.notification.link === CHAT_REVIEW_NOTICE_LINK
+          if (isReviewNotice) void notificationStore.reload()
 
           // Show toast for new notification
-          if (inserted && !isOnPage) {
+          if (inserted && !isReviewNotice) {
             const toast = useToast()
             const notificationText = useAppNotificationText()
             toast.add({
