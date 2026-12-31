@@ -349,19 +349,10 @@
             <UFormField name="productUpdates">
               <UCheckbox
                 v-model="state.productUpdates"
-                :aria-label="t('comm_label_product_updates')"
+                :label="t('comm_label_product_updates')"
                 :description="t('comm_desc_product_updates')"
                 :disabled="state.globalUnsubscribe"
-              >
-                <template #label>
-                  <span class="inline-flex flex-wrap items-center gap-2">
-                    {{ t('comm_label_product_updates') }}
-                    <UBadge color="neutral" variant="subtle" size="xs">{{
-                      t('comm_coming_soon')
-                    }}</UBadge>
-                  </span>
-                </template>
-              </UCheckbox>
+              />
             </UFormField>
             <UFormField name="marketing">
               <UCheckbox

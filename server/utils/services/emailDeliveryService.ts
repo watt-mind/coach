@@ -664,6 +664,8 @@ export const EmailDeliveryService = {
             eventKey,
             audience,
             subject: finalSubject,
+            fromEmail: template?.fromEmail,
+            replyToEmail: template?.replyToEmail,
             htmlBody,
             textBody,
             status: 'QUEUED',
