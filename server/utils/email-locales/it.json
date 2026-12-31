@@ -195,5 +195,23 @@
     "next_drift": "Per il prossimo allenamento: parti il 3-5% più piano nel primo terzo e inizia prima a rifornirti durante la sessione per ridurre la deriva finale.",
     "next_steady": "Per il prossimo allenamento: tieni regolare la prima metà e chiudi con una breve progressione controllata.",
     "next_hard": "Per il prossimo allenamento: valuta come ti senti prima di spingere di nuovo forte."
+  },
+  "ProductNews": {
+    "preview": "Che cosa abbiamo rinnovato e che cosa significa per la tua nuova stagione.",
+    "heading": "Coach Watts è pronto per il tuo 2027",
+    "intro": "Buon anno! Nelle ultime settimane abbiamo rinnovato gran parte di Coach Watts, così è pronto quando inizi la nuova stagione. Ecco le novità:",
+    "appTitle": "Un’app più chiara",
+    "appText": "«Oggi» si apre con il tuo allenamento o il consiglio del tuo coach, e con quanto sei recuperato. Il calendario e la pagina dell’allenamento hanno un nuovo design e le pagine si caricano più in fretta.",
+    "planTitle": "Piani che si adattano",
+    "planText": "Se salti una sessione importante o ti ammali, ricevi una proposta di modifica del piano. Decidi tu se accettarla.",
+    "breakTitle": "Un rientro più facile",
+    "breakText": "Dopo una pausa, le settimane di allenamento generate iniziano più leggere e crescono passo dopo passo.",
+    "raceTitle": "Un piano per la tua gara",
+    "raceText": "Scopri come gestire il ritmo e l’alimentazione. Aggiungi il file GPX del percorso per vedere anche le salite.",
+    "weekTitle": "Un’intera settimana dal tuo coach",
+    "weekText": "Chiedi una settimana di allenamento nella chat. Vedi che cosa verrà sostituito e decidi prima tu.",
+    "outro": "Coach Watts ora parla anche dieci lingue. Aprilo e pianifica la tua prima settimana dell’anno.",
+    "action": "Apri Coach Watts",
+    "closing": "Ti auguriamo un anno forte e in salute,\nIl team di Coach Watts"
   }
 }

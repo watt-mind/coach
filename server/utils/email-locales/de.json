@@ -195,5 +195,23 @@
     "next_drift": "Vorschlag für das nächste Training: Beginne das erste Drittel 3–5 % lockerer und nimm währenddessen früher Energie zu dir, um die Drift am Ende zu verringern.",
     "next_steady": "Vorschlag für das nächste Training: Halte die erste Hälfte gleichmäßig und steigere am Ende kurz und kontrolliert.",
     "next_hard": "Für dein nächstes Training: Achte darauf, wie du dich fühlst, bevor du wieder hart trainierst."
+  },
+  "ProductNews": {
+    "preview": "Was wir überarbeitet haben und was es dir für die neue Saison bringt.",
+    "heading": "Coach Watts ist bereit für dein 2027",
+    "intro": "Frohes neues Jahr! In den letzten Wochen haben wir große Teile von Coach Watts überarbeitet, damit alles bereit ist, wenn deine neue Saison beginnt. Das ist neu:",
+    "appTitle": "Eine übersichtlichere App",
+    "appText": "„Heute“ beginnt mit deinem Training oder dem Rat deines Coaches und zeigt, wie erholt du bist. Kalender und Trainingsseite sind neu gestaltet, und die Seiten laden schneller.",
+    "planTitle": "Pläne, die sich anpassen",
+    "planText": "Wenn du eine wichtige Einheit verpasst oder krank wirst, bekommst du einen Vorschlag, wie sich dein Plan ändern kann. Du entscheidest, ob du ihn annimmst.",
+    "breakTitle": "Leichter wieder einsteigen",
+    "breakText": "Nach einer Pause beginnen erstellte Trainingswochen leichter und steigern sich Schritt für Schritt.",
+    "raceTitle": "Ein Plan für dein Rennen",
+    "raceText": "Sieh dir an, wie du es einteilst und dich verpflegst. Mit der GPX-Datei der Strecke siehst du auch die Anstiege.",
+    "weekTitle": "Eine ganze Woche von deinem Coach",
+    "weekText": "Bitte im Chat um eine Trainingswoche. Du siehst, was ersetzt wird, und entscheidest zuerst.",
+    "outro": "Coach Watts gibt es jetzt außerdem in zehn Sprachen. Öffne die App und plane deine erste Woche des Jahres.",
+    "action": "Coach Watts öffnen",
+    "closing": "Ein gesundes und starkes Jahr wünscht dir\ndein Coach-Watts-Team"
   }
 }

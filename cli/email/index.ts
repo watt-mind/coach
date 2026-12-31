@@ -11,6 +11,7 @@ import { config } from '@vue-email/compiler'
 import { resolve } from 'path'
 import { EMAIL_TEMPLATE_REGISTRY } from '../../server/utils/email-template-registry'
 import redactOrphanedCommand from './redact-orphaned'
+import productNewsCommand from './product-news'
 import { localizedEmailProps } from '../../server/utils/email-body-i18n'
 import { formatEmailDistance } from '../../server/utils/workout-insight-email'
 import { allowsAutomaticAi } from '../../server/utils/ai-consent'
@@ -24,6 +25,7 @@ function queueEmailTask(payload: Record<string, any> & { userId: string }) {
 emailCommand.description('Email management tools')
 
 emailCommand.addCommand(redactOrphanedCommand)
+emailCommand.addCommand(productNewsCommand)
 
 emailCommand
   .command('send')

@@ -195,5 +195,23 @@
     "next_drift": "Pour la prochaine séance : commencez le premier tiers 3 à 5 % plus facile et ravitaillez-vous plus tôt en route pour limiter la dérive finale.",
     "next_steady": "Pour la prochaine séance : gardez la première moitié régulière et terminez par une courte progression maîtrisée.",
     "next_hard": "Pour votre prochaine séance : vérifiez vos sensations avant de repartir sur de l’intensité."
+  },
+  "ProductNews": {
+    "preview": "Ce que nous avons revu et ce que cela change pour votre nouvelle saison.",
+    "heading": "Coach Watts est prêt pour votre année 2027",
+    "intro": "Bonne année ! Ces dernières semaines, nous avons revu une grande partie de Coach Watts pour que tout soit prêt au début de votre nouvelle saison. Voici les nouveautés :",
+    "appTitle": "Une application plus claire",
+    "appText": "« Aujourd’hui » s’ouvre sur votre séance ou le conseil de votre coach, et sur votre état de forme. Le calendrier et la page de séance ont été repensés, et les pages se chargent plus vite.",
+    "planTitle": "Des plans qui s’adaptent",
+    "planText": "Si vous manquez une séance clé ou tombez malade, vous recevez une proposition de modification de votre plan. C’est vous qui décidez de l’accepter.",
+    "breakTitle": "Une reprise plus facile",
+    "breakText": "Après une pause, les semaines d’entraînement générées commencent plus légèrement et progressent étape par étape.",
+    "raceTitle": "Un plan pour votre course",
+    "raceText": "Voyez comment gérer votre allure et votre alimentation. Ajoutez le fichier GPX du parcours pour voir aussi les montées.",
+    "weekTitle": "Une semaine entière avec votre coach",
+    "weekText": "Demandez une semaine d’entraînement dans le chat. Vous voyez ce qui sera remplacé et décidez d’abord.",
+    "outro": "Coach Watts est aussi disponible en dix langues. Ouvrez-le et planifiez votre première semaine de l’année.",
+    "action": "Ouvrir Coach Watts",
+    "closing": "Nous vous souhaitons une année sportive et en pleine santé,\nL’équipe Coach Watts"
   }
 }
