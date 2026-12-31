@@ -940,5 +940,20 @@
   "proposal_dismiss": "Dejarlo como está",
   "proposal_accepted_title": "Tu plan ha cambiado",
   "proposal_undo": "Deshacer",
-  "proposal_failed": "No se pudo cambiar tu plan"
+  "proposal_failed": "No se pudo cambiar tu plan",
+  "ai_permission_title": "Tus datos y la IA",
+  "ai_permission_body": "Coach Watts usa servicios de IA de Google y Microsoft para redactar tu coaching: Google Gemini, Microsoft Azure OpenAI. Para ello, les enviamos datos personales de tu cuenta.",
+  "ai_permission_data_workouts": "Entrenamientos e historial de entrenamiento",
+  "ai_permission_data_health": "Datos de salud como sueño, frecuencia cardíaca, HRV y peso",
+  "ai_permission_data_checkins": "Check-ins, notas y eventos de recuperación",
+  "ai_permission_data_meals": "Comidas y nutrición",
+  "ai_permission_data_plans": "Objetivos, planes y datos del perfil",
+  "ai_permission_data_chat": "Mensajes del chat con el entrenador, fotos que adjuntes y dictado por voz",
+  "ai_permission_purpose": "Solo se usan para crear tus recomendaciones, análisis, planes y respuestas del chat, y para comprobar la calidad de las respuestas. Para ello, algunos chats se revisan sin tu nombre con Claude, un servicio de IA de Anthropic.",
+  "ai_permission_before": "Tu permiso anterior solo incluía a Google. Si no lo permites, tu coaching seguirá usando solo Google.",
+  "ai_permission_allow": "Permitir",
+  "ai_permission_later": "Ahora no",
+  "ai_permission_failed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
+  "ai_permission_withdraw": "Puedes retirar este permiso en cualquier momento en la app móvil: Más > Ajustes > Compartir datos con la IA.",
+  "ai_permission_saved": "Permiso de IA concedido"
 }

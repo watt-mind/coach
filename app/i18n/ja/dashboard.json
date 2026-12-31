@@ -940,5 +940,20 @@
   "proposal_dismiss": "このままにする",
   "proposal_accepted_title": "プランを変更しました",
   "proposal_undo": "元に戻す",
-  "proposal_failed": "プランを変更できませんでした"
+  "proposal_failed": "プランを変更できませんでした",
+  "ai_permission_title": "あなたのデータとAI",
+  "ai_permission_body": "Coach Wattsは、GoogleとMicrosoftが運営するAIサービス（Google Gemini, Microsoft Azure OpenAI）を使ってコーチングの内容を作成します。そのために、あなたのアカウントの個人データをこれらのサービスに送信します。",
+  "ai_permission_data_workouts": "ワークアウトとトレーニング履歴",
+  "ai_permission_data_health": "睡眠、心拍数、HRV、体重などの健康データ",
+  "ai_permission_data_checkins": "チェックイン、メモ、回復イベント",
+  "ai_permission_data_meals": "食事と栄養",
+  "ai_permission_data_plans": "目標、プラン、プロフィールの詳細",
+  "ai_permission_data_chat": "コーチとのチャットメッセージ、添付した写真、音声入力",
+  "ai_permission_purpose": "これらは、おすすめ、分析、プラン、チャット返信の作成と、返信の品質確認にのみ使用されます。品質確認のため、一部のチャットをお名前を除いたうえで、Anthropicが運営するAIサービス「Claude」で確認します。",
+  "ai_permission_before": "以前の許可はGoogleのみが対象でした。許可しない場合、コーチングでは引き続きGoogleのみを使用します。",
+  "ai_permission_allow": "許可する",
+  "ai_permission_later": "今はしない",
+  "ai_permission_failed": "選択を保存できませんでした。もう一度お試しください。",
+  "ai_permission_withdraw": "この許可は、モバイルアプリ（その他 > 設定 > AIデータ共有）でいつでも取り消せます。",
+  "ai_permission_saved": "AIの利用を許可しました"
 }

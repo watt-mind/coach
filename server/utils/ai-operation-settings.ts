@@ -1,3 +1,4 @@
+import { AI_CONSENT_FOR_GOOGLE_ONLY } from '../../shared/ai-consent'
 import { resolveModelPreference } from './ai-model-access'
 import { prisma } from './db'
 import { getModelProvider, MODEL_NAMES, resolveModelId, type GeminiModel } from './ai-config'
@@ -26,9 +27,6 @@ const DEFAULT_FLASH_SETTINGS: LlmOperationSettings = {
   maxSteps: 3
 }
 
-/** This version of the mobile app's AI permission names Google as the only receiver. */
-const CONSENT_FOR_GOOGLE_ONLY = '1'
-
 /**
  * Data goes to Azure only for an athlete whose permission covers it. Everyone else, and a call that
  * names no athlete, stays on Gemini, as does a server without the Azure keys.
@@ -48,7 +46,7 @@ async function withAllowedModel(
         })
       : null
   const allowed =
-    user && user.aiConsentGranted !== false && user.aiConsentVersion !== CONSENT_FOR_GOOGLE_ONLY
+    user && user.aiConsentGranted !== false && user.aiConsentVersion !== AI_CONSENT_FOR_GOOGLE_ONLY
   return allowed ? { ...settings, modelId } : withGeminiModel(settings)
 }
 

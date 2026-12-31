@@ -37,9 +37,10 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { id } = await requireAuth(event, ['profile:write'], { allowOAuth: 'official' })
+  const current = await requireAuth(event, ['profile:write'], { allowOAuth: 'official' })
 
-  if (event.context.authType === 'session' && event.context.session?.user?.isCoaching) {
+  const actor = event.context.authType === 'session' ? event.context.session?.user : null
+  if (actor?.isCoaching || actor?.isImpersonating) {
     throw createError({
       statusCode: 403,
       message: 'Only the athlete can give or withdraw this permission.'
@@ -51,8 +52,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'granted and version are required' })
   }
 
+  // An older mobile app sends its own version again at every start
+  const keepsNewer =
+    parsed.data.granted &&
+    current.aiConsentGranted === true &&
+    Number(current.aiConsentVersion) > Number(parsed.data.version)
+  if (keepsNewer) {
+    return {
+      granted: true,
+      version: current.aiConsentVersion,
+      updatedAt: current.aiConsentUpdatedAt
+    }
+  }
+
   const user = await prisma.user.update({
-    where: { id },
+    where: { id: current.id },
     data: {
       aiConsentGranted: parsed.data.granted,
       aiConsentVersion: parsed.data.version,
