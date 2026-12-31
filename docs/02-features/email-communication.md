@@ -64,7 +64,7 @@ Each file directly in `app/emails` is one email. The shared parts are in `app/em
 ### 4. Marketing & Announcements (Marketing)
 
 - **Marketing Broadcasts**: Sent via `POST /api/admin/email-deliveries/broadcast`. Enforces opt-in verification (`marketing: true`, `globalUnsubscribe: false`), suppression check, and includes standard HMAC unsubscribe footers. Uses `MarketingBroadcast` template.
-- **Product news**: `ProductNews`, in all ten languages, to everyone who has not switched off product updates. Sent in batches with `pnpm cw:cli email product-news` inside the app container: without options it only counts, `--test-user <id>` sends one to that account, `--send --limit <n>` sends the next batch. Athletes with a delivered email come first, the most recently active before the others. Nobody gets it twice, and it refuses to go on after a spam complaint or when 2% of the emails bounced.
+- **Product news**: `ProductNews`, in all ten languages, to everyone who has not switched off product updates. Sent in batches with `pnpm cw:cli email product-news` inside the app container: without options it only counts, `--test-user <id>` sends one to that account, `--send --limit <n>` sends the next batch. Athletes with a delivered email come first, the most recently active before the others. It comes from no-reply@coachwatts.com, and answers go to support. Nobody gets it twice, and it refuses to go on after a spam complaint or when 2% of the emails bounced.
 
 ## Compliance & Security
 

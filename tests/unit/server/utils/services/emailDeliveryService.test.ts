@@ -271,6 +271,26 @@ describe('dispatch consent revalidation', () => {
     expect(send.mock.lastCall![0].headers).toBeUndefined()
   })
 
+  it.each([
+    ['ProductNews', 'MARKETING', 'no-reply@coachwatts.com', 'support@coachwatts.com'],
+    ['OnboardingDripDay7', 'ENGAGEMENT', 'support@coachwatts.com', undefined]
+  ] as const)('sends %s (%s) from %s', async (templateKey, audience, from, replyTo) => {
+    vi.stubEnv('DISABLE_EMAILS', 'false')
+    vi.stubEnv('MAIL_FROM_ADDRESS', 'Coach Watts <support@coachwatts.com>')
+    Object.assign(user.emailPreferences[0], { productUpdates: true, onboarding: true })
+    vi.mocked(prisma.emailDelivery.create).mockImplementation((async ({ data }: any) =>
+      Object.assign(row, data)) as any)
+    await EmailDeliveryService.runSendEmail({
+      userId: user.id,
+      templateKey,
+      eventKey: 'news',
+      audience,
+      subject: 'News'
+    })
+    expect(send.mock.calls[0]![0]).toMatchObject({ from: `Coach Watts <${from}>` })
+    expect(send.mock.calls[0]![0].replyTo).toBe(replyTo)
+  })
+
   it('queues a localized subscription subject for the purchased tier', async () => {
     vi.stubEnv('DISABLE_EMAILS', 'true')
     user.uiLanguage = 'de-DE'

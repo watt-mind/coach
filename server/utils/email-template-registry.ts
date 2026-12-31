@@ -21,6 +21,9 @@ export interface EmailTemplateDefinition {
   utmMedium: string
   throttleGroup?: string
   cooldownHours?: number
+  /** Without it the email comes from MAIL_FROM_ADDRESS. */
+  fromEmail?: string
+  replyToEmail?: string
 }
 
 export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = {
@@ -165,7 +168,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     preferenceKey: 'productUpdates',
     requiredProps: [],
     utmCampaign: 'product_news_2027_01',
-    utmMedium: 'marketing'
+    utmMedium: 'marketing',
+    fromEmail: 'Coach Watts <no-reply@coachwatts.com>',
+    // Some people answer anyway, and their mail should reach somebody.
+    replyToEmail: 'support@coachwatts.com'
   },
   OnboardingDripDay2: {
     templateKey: 'OnboardingDripDay2',
