@@ -940,5 +940,18 @@
   "proposal_dismiss": "Laisser tel quel",
   "proposal_accepted_title": "Votre plan a été modifié",
   "proposal_undo": "Annuler",
-  "proposal_failed": "Votre plan n’a pas pu être modifié"
+  "proposal_failed": "Votre plan n’a pas pu être modifié",
+  "ai_permission_title": "Vos données et l’IA",
+  "ai_permission_body": "Coach Watts utilise des services d’IA exploités par Google et Microsoft pour rédiger votre coaching : Google Gemini, Microsoft Azure OpenAI. Pour cela, nous leur envoyons des données personnelles issues de votre compte.",
+  "ai_permission_data_workouts": "Séances et historique d’entraînement",
+  "ai_permission_data_health": "Données de santé comme le sommeil, la fréquence cardiaque, la HRV et le poids",
+  "ai_permission_data_checkins": "Check-ins, notes et événements de récupération",
+  "ai_permission_data_meals": "Repas et nutrition",
+  "ai_permission_data_plans": "Objectifs, plans et informations de profil",
+  "ai_permission_data_chat": "Messages de la discussion avec le coach, photos jointes et dictée vocale",
+  "ai_permission_purpose": "Ces données servent uniquement à créer vos recommandations, analyses, plans et réponses dans la discussion, et à vérifier la qualité des réponses. Pour cette vérification, certaines discussions sont examinées sans votre nom avec Claude, un service d’IA exploité par Anthropic.",
+  "ai_permission_before": "Votre autorisation précédente ne concernait que Google. Si vous refusez, votre coaching continuera à utiliser uniquement Google.",
+  "ai_permission_allow": "Autoriser",
+  "ai_permission_later": "Pas maintenant",
+  "ai_permission_failed": "Votre choix n’a pas pu être enregistré. Veuillez réessayer."
 }

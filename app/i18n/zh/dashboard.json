@@ -940,5 +940,18 @@
   "proposal_dismiss": "保持不变",
   "proposal_accepted_title": "你的计划已更改",
   "proposal_undo": "撤销",
-  "proposal_failed": "无法更改你的计划"
+  "proposal_failed": "无法更改你的计划",
+  "ai_permission_title": "你的数据与 AI",
+  "ai_permission_body": "Coach Watts 使用由 Google 和 Microsoft 运营的 AI 服务（Google Gemini, Microsoft Azure OpenAI）来生成你的训练指导。为此，我们会将你账户中的个人数据发送给它们。",
+  "ai_permission_data_workouts": "训练记录与训练历史",
+  "ai_permission_data_health": "睡眠、心率、HRV、体重等健康数据",
+  "ai_permission_data_checkins": "签到、备注和恢复事件",
+  "ai_permission_data_meals": "餐食与营养",
+  "ai_permission_data_plans": "目标、计划和个人资料详情",
+  "ai_permission_data_chat": "教练聊天消息、你附加的照片和语音输入",
+  "ai_permission_purpose": "这些数据仅用于生成你的建议、分析、计划和聊天回复，以及检查回复质量。为此，部分聊天会在去除你的姓名后，使用 Anthropic 运营的 AI 服务 Claude 进行检查。",
+  "ai_permission_before": "你之前的许可仅涵盖 Google。如果你不允许，训练指导将继续只使用 Google。",
+  "ai_permission_allow": "允许",
+  "ai_permission_later": "暂不",
+  "ai_permission_failed": "无法保存你的选择，请重试。"
 }

@@ -940,5 +940,18 @@
   "proposal_dismiss": "Keep it as it is",
   "proposal_accepted_title": "Your plan has been changed",
   "proposal_undo": "Undo",
-  "proposal_failed": "Your plan could not be changed"
+  "proposal_failed": "Your plan could not be changed",
+  "ai_permission_title": "Your data and AI",
+  "ai_permission_body": "Coach Watts uses AI services run by Google and Microsoft to write your coaching: Google Gemini, Microsoft Azure OpenAI. To do that, we send them personal data from your account.",
+  "ai_permission_data_workouts": "Workouts and training history",
+  "ai_permission_data_health": "Health data such as sleep, heart rate, HRV and weight",
+  "ai_permission_data_checkins": "Check-ins, notes and recovery events",
+  "ai_permission_data_meals": "Meals and nutrition",
+  "ai_permission_data_plans": "Goals, plans and profile details",
+  "ai_permission_data_chat": "Coach chat messages, photos you attach and voice dictation",
+  "ai_permission_purpose": "It is used only to create your recommendations, analyses, plans and chat replies, and to check the quality of the replies. For that check, some chats are reviewed without your name with Claude, an AI service run by Anthropic.",
+  "ai_permission_before": "Your last permission covered Google only. If you don’t allow this, your coaching keeps using Google only.",
+  "ai_permission_allow": "Allow",
+  "ai_permission_later": "Not now",
+  "ai_permission_failed": "Your choice could not be saved. Please try again."
 }
