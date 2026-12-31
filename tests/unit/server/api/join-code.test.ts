@@ -51,7 +51,7 @@ describe('join code endpoint', () => {
       coachId: 'coach-1',
       code: 'ABC12345',
       status: 'PENDING',
-      expiresAt: new Date('2026-12-31T00:00:00Z'),
+      expiresAt: new Date(Date.now() + 60_000),
       email: 'athlete@example.com',
       coach: {
         id: 'coach-1',
