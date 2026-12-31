@@ -81,7 +81,7 @@ if (!config.public.sentryEnabled || !config.public.sentryDsn) {
     // The default since v11 sends spans on their own and skips
     // `beforeSendTransaction`, which scrubs credentials below.
     traceLifecycle: 'static',
-    replaysSessionSampleRate: 0.1,
+    replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 1.0,
     integrations: [
       // Session recordings need consent: app/plugins/cookie-consent.client.ts adds them.
