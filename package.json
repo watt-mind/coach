@@ -218,7 +218,7 @@
     "prepare": "husky || true"
   },
   "type": "module",
-  "version": "0.5.41",
+  "version": "0.5.42",
   "lint-staged": {
     "*.{js,jsx,mjs,ts,tsx,vue}": [
       "eslint --fix",
