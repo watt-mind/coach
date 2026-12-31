@@ -940,5 +940,20 @@
   "proposal_dismiss": "Zo laten",
   "proposal_accepted_title": "Je plan is aangepast",
   "proposal_undo": "Ongedaan maken",
-  "proposal_failed": "Je plan kon niet worden aangepast"
+  "proposal_failed": "Je plan kon niet worden aangepast",
+  "ai_permission_title": "Je gegevens en AI",
+  "ai_permission_body": "Coach Watts gebruikt AI-diensten van Google en Microsoft om je coaching te schrijven: Google Gemini, Microsoft Azure OpenAI. Daarvoor sturen we persoonsgegevens uit je account naar die diensten.",
+  "ai_permission_data_workouts": "Trainingen en trainingsgeschiedenis",
+  "ai_permission_data_health": "Gezondheidsgegevens zoals slaap, hartslag, HRV en gewicht",
+  "ai_permission_data_checkins": "Check-ins, notities en herstelgebeurtenissen",
+  "ai_permission_data_meals": "Maaltijden en voeding",
+  "ai_permission_data_plans": "Doelen, plannen en profielgegevens",
+  "ai_permission_data_chat": "Chatberichten met Coach, foto’s die je bijvoegt en spraakdictaat",
+  "ai_permission_purpose": "Ze worden alleen gebruikt om je adviezen, analyses, plannen en chatantwoorden te maken en om de kwaliteit van de antwoorden te controleren. Voor die controle worden sommige chats zonder je naam bekeken met Claude, een AI-dienst van Anthropic.",
+  "ai_permission_before": "Je vorige toestemming gold alleen voor Google. Als je dit niet toestaat, blijft je coaching alleen Google gebruiken.",
+  "ai_permission_allow": "Toestaan",
+  "ai_permission_later": "Niet nu",
+  "ai_permission_failed": "Je keuze kon niet worden opgeslagen. Probeer het opnieuw.",
+  "ai_permission_withdraw": "Je kunt deze toestemming altijd intrekken in de mobiele app: Meer > Instellingen > AI-gegevensdeling.",
+  "ai_permission_saved": "AI-toestemming gegeven"
 }

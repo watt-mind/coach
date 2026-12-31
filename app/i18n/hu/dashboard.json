@@ -940,5 +940,20 @@
   "proposal_dismiss": "Maradjon így",
   "proposal_accepted_title": "A terved módosult",
   "proposal_undo": "Visszavonás",
-  "proposal_failed": "A tervedet nem sikerült módosítani"
+  "proposal_failed": "A tervedet nem sikerült módosítani",
+  "ai_permission_title": "Az adataid és az AI",
+  "ai_permission_body": "A Coach Watts a Google és a Microsoft által üzemeltetett AI-szolgáltatásokat használja az edzői tartalmak megírásához: Google Gemini, Microsoft Azure OpenAI. Ehhez személyes adatokat küldünk nekik a fiókodból.",
+  "ai_permission_data_workouts": "Edzések és edzéselőzmények",
+  "ai_permission_data_health": "Egészségügyi adatok, például alvás, pulzus, HRV és testsúly",
+  "ai_permission_data_checkins": "Check-inek, jegyzetek és regenerációs események",
+  "ai_permission_data_meals": "Étkezések és táplálkozás",
+  "ai_permission_data_plans": "Célok, tervek és profiladatok",
+  "ai_permission_data_chat": "Az edzővel folytatott csevegés üzenetei, a csatolt fotók és a hangdiktálás",
+  "ai_permission_purpose": "Kizárólag az ajánlásaid, elemzéseid, terveid és csevegőválaszaid elkészítéséhez, valamint a válaszok minőségének ellenőrzéséhez használjuk. Ehhez egyes beszélgetéseket a neved nélkül átnézünk a Claude-dal, az Anthropic AI-szolgáltatásával.",
+  "ai_permission_before": "A korábbi engedélyed csak a Google-re vonatkozott. Ha ezt nem engedélyezed, az edződ továbbra is csak a Google-t használja.",
+  "ai_permission_allow": "Engedélyezés",
+  "ai_permission_later": "Most nem",
+  "ai_permission_failed": "A választásodat nem sikerült menteni. Próbáld újra.",
+  "ai_permission_withdraw": "Ezt az engedélyt bármikor visszavonhatod a mobilalkalmazásban: Több > Beállítások > AI-adatmegosztás.",
+  "ai_permission_saved": "AI-engedély megadva"
 }

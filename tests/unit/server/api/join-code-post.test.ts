@@ -43,7 +43,7 @@ vi.mock('../../../../server/utils/invite-redemption-rate-limit', () => ({
   enforceInviteRedemptionRateLimit: vi.fn()
 }))
 
-const futureDate = new Date('2026-12-31T00:00:00Z')
+const futureDate = new Date(Date.now() + 60_000)
 
 describe('POST /api/join/[code]', () => {
   beforeEach(() => {

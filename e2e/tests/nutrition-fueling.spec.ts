@@ -498,8 +498,16 @@ test.describe('Nutrition fueling plan', () => {
     // approximation this replaced peaked well above the meal size a few hours in, then decayed
     // back toward zero, so the tank read high all afternoon and collapsed in the evening.
     const loggedCarbs = 60
-    const loggedAt = new Date(Date.now() - 3 * 60 * 60 * 1000)
-    // The day it was eaten on, which is yesterday in the first hours after midnight.
+    const threeHoursMs = 3 * 60 * 60 * 1000
+    const now = new Date()
+    const midnight = new Date(now).setUTCHours(0, 0, 0, 0)
+    // A past day counts what was absorbed by its midnight, and porridge takes 30 minutes to start.
+    // So in the first hours after midnight the meal is one from yesterday, three hours before its end.
+    const loggedAt = new Date(
+      now.getTime() - threeHoursMs < midnight
+        ? midnight - threeHoursMs
+        : now.getTime() - threeHoursMs
+    )
     const dayKey = loggedAt.toISOString().slice(0, 10)
     const dayStart = new Date(`${dayKey}T00:00:00.000Z`)
 

@@ -1,5 +1,6 @@
 import { ref, computed, watch, effectScope, getCurrentScope, onScopeDispose } from 'vue'
 import type { EffectScope } from 'vue'
+import { CHAT_REVIEW_NOTICE_LINK } from '~~/shared/chat-review-notice'
 import {
   ACTIVE_STATUSES,
   mergeActiveRunsFromApi,
@@ -283,8 +284,13 @@ export function useUserRuns() {
           const notificationStore = useNotificationStore()
           const inserted = notificationStore.addNotification(data.notification)
 
+          // The chat page shows this notice itself
+          const isOnPage =
+            data.notification.link === CHAT_REVIEW_NOTICE_LINK &&
+            window.location.pathname === '/chat'
+
           // Show toast for new notification
-          if (inserted) {
+          if (inserted && !isOnPage) {
             const toast = useToast()
             const notificationText = useAppNotificationText()
             toast.add({

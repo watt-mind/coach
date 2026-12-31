@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { readReachedCeiling } from '../../utils/quotas/cost-ceiling'
 import { getQuotaSummary } from '../../utils/quotas/engine'
 import { resolveConfiguredEffectiveTier } from '../../utils/entitlements'
 import { getActivePromotionalGrant } from '../../utils/partner-campaigns'
@@ -45,6 +46,10 @@ defineRouteMeta({
               type: 'object',
               properties: {
                 tier: { type: 'string' },
+                aiCeilingReached: {
+                  type: 'boolean',
+                  description: 'AI calls are refused for now, whatever the allowances say'
+                },
                 quotas: {
                   type: 'array',
                   items: {
@@ -128,6 +133,7 @@ export default defineEventHandler(async (event) => {
     isTrialActive: isTrialActive(user),
     showQuotaMeter: user.subscriptionTier === 'FREE',
     effectiveTier,
+    aiCeilingReached: (await readReachedCeiling(userId)) !== null,
     quotas: enrichedQuotas
   }
 })

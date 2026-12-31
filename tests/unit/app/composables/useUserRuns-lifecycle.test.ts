@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import * as vue from 'vue'
 import * as runUtils from '../../../../app/utils/user-runs-client'
+import * as reviewNotice from '../../../../shared/chat-review-notice'
 
 class FakeSocket {
   static OPEN = 1
@@ -51,7 +52,8 @@ describe('useUserRuns socket ownership', () => {
     }).outputText
     const exports: Record<string, any> = {}
     new Function('require', 'exports', code)(
-      (id: string) => (id === 'vue' ? vue : runUtils),
+      (id: string) =>
+        id === 'vue' ? vue : id === '~~/shared/chat-review-notice' ? reviewNotice : runUtils,
       exports
     )
     return exports
@@ -155,6 +157,28 @@ describe('useUserRuns socket ownership', () => {
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'translated: Low fuel', description: 'translated: Eat' })
     )
+  })
+
+  it('shows no pop-up for the chat review notice on the chat page, which shows it itself', async () => {
+    const add = vi.fn()
+    vi.stubGlobal('useNotificationStore', () => ({ addNotification: () => true }))
+    vi.stubGlobal('useToast', () => ({ add }))
+    vi.stubGlobal('useAppNotificationText', () => (text: string) => text)
+    const location = { protocol: 'http:', host: 'localhost', pathname: '/chat' }
+    vi.stubGlobal('window', { location })
+    scope.run(() => api.useUserRuns())
+    await flush()
+    const message = (link: string) =>
+      FakeSocket.peers[0]!.onmessage?.({
+        data: JSON.stringify({ type: 'notification_new', notification: { title: 'a', link } })
+      })
+
+    message('/privacy#quality-review')
+    expect(add).not.toHaveBeenCalled()
+    message('/reports')
+    location.pathname = '/today'
+    message('/privacy#quality-review')
+    expect(add).toHaveBeenCalledTimes(2)
   })
 
   it('keeps B tracked and pinging after delayed A close/open/message callbacks', async () => {

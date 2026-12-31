@@ -47,6 +47,9 @@ const read = async (context: object = { authType: 'session', session: { user: {}
     context
   })
 
+const onChatPage = async (context: object) =>
+  ((await import('../../../../server/api/chat/review-notice.get')).default as any)({ context })
+
 describe('notice about who works with data for the AI features', () => {
   beforeEach(() => {
     rows.clear()
@@ -95,7 +98,27 @@ describe('notice about who works with data for the AI features', () => {
     expect(rows.get(notice.id).read).toBe(false)
     expect(rows.get('other').read).toBe(true)
 
-    await read({ authType: 'oauth', isOfficialApp: true })
+    const official = { authType: 'oauth', isOfficialApp: true }
+    await read(official)
+    expect(rows.get(notice.id).read).toBe(false)
+    body = { id: notice.id }
+    await read(official)
     expect(rows.get(notice.id).read).toBe(true)
+  })
+
+  it('shows on the chat page until the athlete has read it', async () => {
+    const athlete = { authType: 'session', session: { user: {} } }
+    expect(
+      (await onChatPage({ authType: 'session', session: { user: { isCoaching: true } } })).notice
+    ).toBeNull()
+    expect(rows.size).toBe(0)
+
+    const { notice } = await onChatPage(athlete)
+    expect(notice).toMatchObject({ link: '/privacy#quality-review' })
+    expect((await onChatPage(athlete)).notice.id).toBe(notice.id)
+
+    body = { id: notice.id }
+    await read()
+    expect((await onChatPage(athlete)).notice).toBeNull()
   })
 })

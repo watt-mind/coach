@@ -78,21 +78,26 @@ async function findReachedCeiling(userId: string | undefined, client: Prisma.Tra
   return reaches(ATHLETE_DAILY_CEILINGS[tier]) ? { scope: 'athlete', calls } : null
 }
 
-/**
- * Throws the 429 of a used-up allowance when the athlete or the whole app has reached a ceiling.
- * An error while reading lets the call through, as the allowances do.
- */
+/** The ceiling that the athlete or the whole app has reached. None when it can't be read. */
+export async function readReachedCeiling(
+  userId: string | undefined,
+  client: Prisma.TransactionClient = prisma
+) {
+  try {
+    return await findReachedCeiling(userId, client)
+  } catch (error) {
+    console.error('[AI Cost] Failed to read the ceilings:', error)
+    return null
+  }
+}
+
+/** Throws the 429 of a used-up allowance when the athlete or the whole app has reached a ceiling. */
 export async function assertBelowCostCeiling(
   userId: string | undefined,
   operation: string,
   client: Prisma.TransactionClient = prisma
 ): Promise<void> {
-  let reached: Awaited<ReturnType<typeof findReachedCeiling>> = null
-  try {
-    reached = await findReachedCeiling(userId, client)
-  } catch (error) {
-    console.error('[AI Cost] Failed to read the ceilings:', error)
-  }
+  const reached = await readReachedCeiling(userId, client)
   if (!reached) return
 
   console.error('[AI Cost] Ceiling reached, call refused', { ...reached, userId, operation })

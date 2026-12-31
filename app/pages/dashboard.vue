@@ -110,6 +110,8 @@
 
               <DashboardSystemMessageCard />
 
+              <DashboardAiPermissionCard />
+
               <div
                 v-if="!onboardingStatus"
                 class="flex items-center justify-between gap-3 rounded-xl border border-default bg-default px-4 py-3 sm:px-5"

@@ -40,6 +40,14 @@ services:
       - --providers.file.watch=true
       - --global.checknewversion=false
       - --global.sendanonymoususage=false
+      # Response times and status codes for the dashboard. Don't publish this port: if the host's
+      # tailnet address is not up yet after a reboot, the proxy, and so the site, would not start.
+      - --entrypoints.metrics.address=:8082
+      - --metrics.prometheus=true
+      - --metrics.prometheus.entryPoint=metrics
+      - --metrics.prometheus.addEntryPointsLabels=true
+      - --metrics.prometheus.addServicesLabels=true
+      - --metrics.prometheus.buckets=0.05,0.1,0.25,0.5,1,2.5,5,10
     volumes:
       # The folder, not the file: deploy.sh replaces the file.
       - ./proxy:/etc/traefik/dynamic:ro
