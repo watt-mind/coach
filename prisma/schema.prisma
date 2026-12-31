@@ -884,8 +884,6 @@ model WorkoutStream {
   torque           Json?
   extrasMeta       Json?
   workout          Workout  @relation(fields: [workoutId], references: [id], onDelete: Cascade)
-
-  @@index([workoutId])
 }
 
 model WorkoutStreamV2 {
@@ -920,8 +918,6 @@ model WorkoutStreamV2 {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   workout          Workout   @relation(fields: [workoutId], references: [id], onDelete: Cascade)
-
-  @@index([workoutId])
 }
 
 model WorkoutTemplate {
@@ -1256,7 +1252,6 @@ model Wellness {
   user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, date])
-  @@index([userId, date])
 }
 
 model Nutrition {
@@ -1313,7 +1308,6 @@ model Nutrition {
   reports                       ReportNutrition[]
 
   @@unique([userId, date])
-  @@index([userId, date])
 }
 
 model UserNutritionSettings {
@@ -1800,7 +1794,6 @@ model DailyCheckin {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, date])
-  @@index([userId, date])
   @@index([date])
 }
 
@@ -2177,6 +2170,7 @@ model WebhookLog {
   @@index([provider, createdAt])
   @@index([createdAt])
   @@index([status, createdAt])
+  @@index([processedAt])
 }
 
 model LlmAnalysisLevelSettings {
@@ -2591,7 +2585,6 @@ model MetricHistory {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([userId])
   @@index([type])
   @@index([date])
   @@index([userId, date])

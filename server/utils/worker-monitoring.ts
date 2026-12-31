@@ -335,6 +335,24 @@ function evaluateWorkerHealth(input: {
   return { status, alerts }
 }
 
+/** When a webhook was last processed, or last received if none was processed yet. */
+export async function getLastWebhookActivity(): Promise<Date | null> {
+  // Postgres sorts nulls first in a descending order, so without the filter the newest unprocessed
+  // row would win, and a stopped worker would look active for as long as webhooks arrive.
+  const processed = await prisma.webhookLog.findFirst({
+    where: { processedAt: { not: null } },
+    orderBy: { processedAt: 'desc' },
+    select: { processedAt: true }
+  })
+  if (processed?.processedAt) return processed.processedAt
+
+  const received = await prisma.webhookLog.findFirst({
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true }
+  })
+  return received?.createdAt ?? null
+}
+
 export async function collectWorkerMonitoringSnapshot(): Promise<WorkerMonitoringSnapshot> {
   const monitoringWindowStart = new Date(Date.now() - 24 * 60 * 60_000)
   const [
@@ -360,10 +378,7 @@ export async function collectWorkerMonitoringSnapshot(): Promise<WorkerMonitorin
         }
       }
     }),
-    prisma.webhookLog.findFirst({
-      orderBy: [{ processedAt: 'desc' }, { createdAt: 'desc' }],
-      select: { processedAt: true, createdAt: true }
-    }),
+    getLastWebhookActivity(),
     prisma.chatTurn.count({ where: { createdAt: { gte: monitoringWindowStart } } }),
     prisma.chatTurnEvent.findMany({
       where: {
@@ -376,11 +391,10 @@ export async function collectWorkerMonitoringSnapshot(): Promise<WorkerMonitorin
     })
   ])
 
-  const lastActivityAt = lastActivity?.processedAt || lastActivity?.createdAt || null
   const webhooks = {
     pending,
     processedLast10Min,
-    lastActivityAt: lastActivityAt ? lastActivityAt.toISOString() : null
+    lastActivityAt: lastActivity ? lastActivity.toISOString() : null
   }
 
   const evaluation = evaluateWorkerHealth({
