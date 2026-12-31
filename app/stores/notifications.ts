@@ -1,6 +1,8 @@
 import { CHAT_REVIEW_NOTICE_LINK } from '~~/shared/chat-review-notice'
 import { useEventListener } from '@vueuse/core'
+import type { TolgeeInstance } from '@tolgee/vue'
 import { defineStore } from 'pinia'
+import { currentLanguage } from '~/utils/date-locale'
 
 export interface UserNotification {
   id: string
@@ -48,7 +50,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     failed = null
     try {
       const data = await ($fetch as any)('/api/notifications', {
-        query: { page: nextPage, limit }
+        query: { page: nextPage, limit, lang: currentLanguage() }
       })
       if (version !== request) return
       const lastPage = Math.max(1, Math.ceil(data.total / limit))
@@ -80,7 +82,14 @@ export const useNotificationStore = defineStore('notifications', () => {
   /** Asks again for the page that could not be loaded. */
   const retry = () => (failed ? fetchNotifications(failed.page, failed.limit) : reload())
 
-  if (import.meta.client) useEventListener(window, 'focus', reload)
+  if (import.meta.client) {
+    useEventListener(window, 'focus', reload)
+    // The server writes some of them in the language of the page
+    const { $tolgee } = useNuxtApp() as { $tolgee?: TolgeeInstance }
+    $tolgee?.on('language', () => {
+      if (request) void reload()
+    })
+  }
 
   /** Something was marked as read, here or on another device. */
   const applyRead = ({ id, all }: { id?: string; all?: boolean }) => {

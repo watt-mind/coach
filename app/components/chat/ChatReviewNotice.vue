@@ -1,9 +1,10 @@
 <script setup lang="ts">
-  import { useTranslate } from '@tolgee/vue'
+  import { useTolgee, useTranslate } from '@tolgee/vue'
 
   type Notice = { id: string; title: string; message: string; link: string | null }
 
   const { t } = useTranslate('chat')
+  const tolgee = useTolgee(['language'])
   const notificationStore = useNotificationStore()
   const notice = ref<Notice | null>(null)
   const confirmed = ref(false)
@@ -16,15 +17,23 @@
       !notificationStore.notifications.some((n) => n.id === notice.value?.id && n.read)
   )
 
-  onMounted(async () => {
+  let request = 0
+  async function load() {
+    const current = ++request
     try {
-      const data = await $fetch<{ notice: Notice | null }>('/api/chat/review-notice')
-      notice.value = data.notice
+      const data = await $fetch<{ notice: Notice | null }>('/api/chat/review-notice', {
+        query: { lang: tolgee.value.getLanguage() }
+      })
+      if (current === request) notice.value = data.notice
     } catch (error) {
       // The notice stays unread and shows on the next visit
       console.warn('Could not load the notice about the chat review', error)
     }
-  })
+  }
+
+  onMounted(load)
+  // The page can take over the language of the profile after it has loaded
+  watch(() => tolgee.value.getLanguage(), load)
 
   async function confirm() {
     if (!notice.value) return

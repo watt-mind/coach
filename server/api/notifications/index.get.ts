@@ -1,6 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { announceAiDataUse } from '../../utils/chat/review-notice'
+import { announceAiDataUse, inPageLanguage } from '../../utils/chat/review-notice'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:read'])
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const page = Math.max(parseInt(query.page as string) || 1, 1)
   const skip = (page - 1) * limit
 
-  if (page === 1) await announceAiDataUse(userId)
+  if (page === 1) await announceAiDataUse(userId, query.lang)
 
   const [notifications, total] = await Promise.all([
     prisma.userNotification.findMany({
@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
   })
 
   return {
-    notifications,
+    notifications: notifications.map((row) => inPageLanguage(row, query.lang)),
     total,
     page,
     limit,

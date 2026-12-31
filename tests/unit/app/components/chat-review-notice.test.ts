@@ -2,15 +2,17 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import ChatReviewNotice from '../../../../app/components/chat/ChatReviewNotice.vue'
 
-const { store } = vi.hoisted(() => ({
+const { store, language } = vi.hoisted(() => ({
+  language: { current: null as any },
   store: { current: { notifications: [] as any[], markAsRead: vi.fn() } }
 }))
 mockNuxtImport('useNotificationStore', () => () => store.current as any)
 vi.mock('@tolgee/vue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tolgee/vue')>()),
+  useTolgee: () => ({ value: { getLanguage: () => language.current.value } }),
   useTranslate: () => ({ t: (key: string) => key })
 }))
 
@@ -29,6 +31,7 @@ async function open() {
 }
 
 beforeEach(() => {
+  language.current = ref('en')
   store.current = reactive({ notifications: [], markAsRead: vi.fn().mockResolvedValue(true) })
   api.mockReset().mockResolvedValue({ notice })
   vi.stubGlobal('$fetch', api)
@@ -51,6 +54,15 @@ it('comes back when OK could not be saved', async () => {
   await wrapper.find('button').trigger('click')
   await flushPromises()
   expect(wrapper.find('section').exists()).toBe(true)
+})
+
+it('follows the language of the page', async () => {
+  const wrapper = await open()
+  api.mockResolvedValue({ notice: { ...notice, title: 'Magyarul' } })
+  language.current.value = 'hu'
+  await flushPromises()
+  expect(api).toHaveBeenLastCalledWith('/api/chat/review-notice', { query: { lang: 'hu' } })
+  expect(wrapper.text()).toContain('Magyarul')
 })
 
 it('goes away when the notice is read in the inbox', async () => {

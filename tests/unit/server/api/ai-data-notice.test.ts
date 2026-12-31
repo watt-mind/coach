@@ -77,6 +77,22 @@ describe('notice about who works with data for the AI features', () => {
     }
   })
 
+  it('is in the language of the page, not of the account', async () => {
+    const athlete = { authType: 'session', session: { user: {} } }
+    query = { lang: 'hu' }
+    const hungarian = 'Egyes beszélgetéseket a Claude AI-szolgáltatással ellenőrzünk'
+    expect((await onChatPage(athlete)).notice.title).toBe(hungarian)
+
+    query = { lang: 'en' }
+    expect((await onChatPage(athlete)).notice.title).toContain('Some chats')
+    rows.set('other', { id: 'other', userId: 'user-1', link: '/reports', title: 'Report' })
+    const titles = (await list()).notifications.map((n: any) => n.title)
+    expect(titles).toEqual([expect.stringContaining('Some chats'), 'Report'])
+
+    query = {}
+    expect((await list()).notifications[0].title).toBe(hungarian)
+  })
+
   it('keeps the inbox working when the notice fails', async () => {
     prisma.user.findUnique.mockRejectedValue(new Error('down'))
     await expect(list()).resolves.toMatchObject({ notifications: [] })

@@ -159,13 +159,12 @@ describe('useUserRuns socket ownership', () => {
     )
   })
 
-  it('shows no pop-up for the chat review notice on the chat page, which shows it itself', async () => {
+  it('loads the chat review notice in the language of the page instead of a pop-up', async () => {
     const add = vi.fn()
-    vi.stubGlobal('useNotificationStore', () => ({ addNotification: () => true }))
+    const reload = vi.fn()
+    vi.stubGlobal('useNotificationStore', () => ({ addNotification: () => true, reload }))
     vi.stubGlobal('useToast', () => ({ add }))
     vi.stubGlobal('useAppNotificationText', () => (text: string) => text)
-    const location = { protocol: 'http:', host: 'localhost', pathname: '/chat' }
-    vi.stubGlobal('window', { location })
     scope.run(() => api.useUserRuns())
     await flush()
     const message = (link: string) =>
@@ -174,11 +173,10 @@ describe('useUserRuns socket ownership', () => {
       })
 
     message('/privacy#quality-review')
+    expect(reload).toHaveBeenCalledTimes(1)
     expect(add).not.toHaveBeenCalled()
     message('/reports')
-    location.pathname = '/today'
-    message('/privacy#quality-review')
-    expect(add).toHaveBeenCalledTimes(2)
+    expect(add).toHaveBeenCalledTimes(1)
   })
 
   it('keeps B tracked and pinging after delayed A close/open/message callbacks', async () => {
