@@ -1,4 +1,4 @@
-import { Command } from 'commander'
+import { Command, Option } from 'commander'
 import chalk from 'chalk'
 import { Prisma, type PrismaClient } from '@prisma/client'
 import {
@@ -18,13 +18,18 @@ import {
 } from './repair-undo'
 
 /** Providers whose imports didn't calculate a training load before CW-1212. */
-const SOURCES = ['garmin', 'polar']
+const DEFAULT_SOURCES = ['garmin', 'polar']
+const SOURCES = [...DEFAULT_SOURCES, 'whoop']
 
 /** A longer recording is more likely a watch that was left on, and an older one has a wrong clock. */
 const MAX_DURATION_SEC = 12 * 60 * 60
 const EARLIEST = new Date('2000-01-01T00:00:00Z')
 
-export async function findMissingLoads(prisma: PrismaClient, userId: string) {
+export async function findMissingLoads(
+  prisma: PrismaClient,
+  userId: string,
+  sources: string[] = DEFAULT_SOURCES
+) {
   // Deduplication hides the whole of a triathlon at the next sync. Its parts have the load.
   const parts = await prisma.workout.findMany({
     where: {
@@ -44,7 +49,7 @@ export async function findMissingLoads(prisma: PrismaClient, userId: string) {
   return prisma.workout.findMany({
     where: {
       userId,
-      source: { in: SOURCES },
+      source: { in: sources },
       durationSec: { gt: 0, lte: MAX_DURATION_SEC },
       date: { gte: EARLIEST },
       NOT: { source: 'garmin', externalId: { in: splitWholes } },
@@ -68,11 +73,14 @@ export async function findMissingLoads(prisma: PrismaClient, userId: string) {
 const missingLoadsCommand = new Command('missing-loads')
 
 addRepairOptions(missingLoadsCommand)
-  .description('Calculate the training load of Garmin and Polar workouts that have none')
+  .description('Calculate the training load of Garmin, Polar or WHOOP workouts that have none')
   .option('--user <email_or_id>', 'Only this account')
+  .addOption(new Option('--source <name>', 'Only workouts of this provider').choices(SOURCES))
   .addHelpText(
     'after',
     `
+WHOOP is only covered with --source whoop.
+
 Left out are the whole of a triathlon from Garmin if its parts are stored, recordings over 12 hours
 and those dated before 2000.
 
@@ -87,6 +95,7 @@ fitness values. Each run has its own undo file; to undo several, restore the las
   )
   .action((options) =>
     runRepair(options, async (prisma, isProd, apply) => {
+      const sources = options.source ? [options.source] : DEFAULT_SOURCES
       const onlyUser = options.user && { OR: [{ id: options.user }, { email: options.user }] }
       if (options.restore) {
         const steps = readLoadRepair(options.restore, 'missing-loads', isProd)
@@ -101,7 +110,7 @@ fitness values. Each run has its own undo file; to undo several, restore the las
 
       const users = await prisma.user.findMany({
         where: {
-          workouts: { some: { source: { in: SOURCES }, isDuplicate: false } },
+          workouts: { some: { source: { in: sources }, isDuplicate: false } },
           ...onlyUser
         },
         select: { id: true },
@@ -116,7 +125,7 @@ fitness values. Each run has its own undo file; to undo several, restore the las
       const staleLoads: string[] = []
       for (const { id } of users) {
         try {
-          const workouts = await findMissingLoads(prisma, id)
+          const workouts = await findMissingLoads(prisma, id, sources)
           if (workouts.length === 0) continue
           totals.accounts++
           totals.found += workouts.length

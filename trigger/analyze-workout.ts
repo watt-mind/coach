@@ -74,7 +74,7 @@ export type { StructuredAnalysis } from '../server/utils/services/workout-analys
 /** An analysis can be shared, so it only gets that the athlete was ill or hurt, and when. */
 const withoutDetails = (events: WellnessEventOverlay[]) =>
   events
-    .filter(({ kind }) => kind === 'sick' || kind === 'injured')
+    .filter(({ kind, isHarmless }) => !isHarmless && (kind === 'sick' || kind === 'injured'))
     .map((event) => ({
       ...event,
       label: event.kind === 'sick' ? 'Ill' : 'Injury or pain',

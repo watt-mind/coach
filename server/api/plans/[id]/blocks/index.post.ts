@@ -17,7 +17,8 @@ import {
 } from '../../../../utils/planned-workout-service'
 import { assertPlanEditable } from '../../../../utils/plans/ended-plan'
 import { updatePlanEnd } from '../../../../utils/plans/goal-days'
-import { laterDay, onWeekdayFrom } from '../../../../utils/plans/insert-weeks'
+import { addUtcDays, laterDay, onWeekdayFrom } from '../../../../utils/plans/insert-weeks'
+import { planLastDay } from '../../../../utils/plans/plan-span'
 import { getRampBaseMinutes } from '../../../../utils/plans/recent-volume'
 import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import {
@@ -138,8 +139,9 @@ export default defineEventHandler(async (event) => {
       const prevBlock = plan.blocks.find((b) => b.order === targetOrder - 1)
       if (!prevBlock) throw new Error('Previous block not found for calculation')
 
-      startDate = new Date(prevBlock.startDate)
-      startDate.setUTCDate(startDate.getUTCDate() + prevBlock.durationWeeks * 7)
+      // Of the weeks themselves, as there can be free days between them.
+      const before = plan.blocks.filter((b) => b.order < targetOrder)
+      startDate = addUtcDays(new Date(planLastDay(before)!), 1)
     }
 
     // Behind weeks that are all over, the block would lie in the past.

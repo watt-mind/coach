@@ -88,6 +88,7 @@ import {
 } from '../outdated-adherence'
 import { isEstimatedTSS } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
+import { isPossibleClimb } from '../../../shared/workout-limits'
 import { WorkoutConverter } from '../workout-converter'
 import { formatStrengthWorkoutText } from '../strength-exercise-library'
 import {
@@ -1576,6 +1577,7 @@ export const IntervalsService = {
         where: { id: workoutId },
         select: {
           ...MEASURED_SELECT,
+          type: true,
           maxWatts: true,
           elevationGain: true,
           manuallyEditedFields: true
@@ -1601,6 +1603,7 @@ export const IntervalsService = {
         // Prefer stream-derived elevation when valid altitude samples exist.
         if (
           streamElevationGain !== null &&
+          isPossibleClimb(workout.type, streamElevationGain, workout.durationSec) &&
           workout.elevationGain !== streamElevationGain &&
           !workout.manuallyEditedFields?.includes('elevationGain')
         ) {

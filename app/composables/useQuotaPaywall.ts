@@ -7,6 +7,7 @@ import {
   resolveRecommendedUpgradeTier,
   type QuotaPaywallOperation
 } from '~~/shared/quota-paywall'
+import { SERVER_MESSAGES } from '~~/shared/server-messages'
 import { useIntervalFn, useNow } from '@vueuse/core'
 
 interface QuotaSummaryResponse {
@@ -15,6 +16,8 @@ interface QuotaSummaryResponse {
   isTrialActive: boolean
   showQuotaMeter: boolean
   trialEndsAt: Date | string | null
+  /** AI calls are refused by a safety limit that no plan lifts. */
+  aiCeilingReached?: boolean
   quotas: QuotaStatus[]
 }
 
@@ -40,6 +43,7 @@ export function useQuotaPaywall() {
   const userStore = useUserStore()
   const route = useRoute()
   const toast = useToast()
+  const { serverText } = useAppServerMessage()
   const quotasState = useState<QuotaSummaryResponse | null>('profileQuotaSummary', () => null)
   const quotasFetchedAt = useState<number>('profileQuotaSummaryFetchedAt', () => 0)
   let refreshPromise: Promise<QuotaSummaryResponse | null> | null = null
@@ -140,6 +144,10 @@ export function useQuotaPaywall() {
       resolvedInput = {
         ...input,
         quota: getQuotaForOperation(input.operation) ?? input.quota
+      }
+      if (quotasState.value?.aiCeilingReached && !isQuotaExhausted(resolvedInput.quota)) {
+        toast.add({ title: serverText(SERVER_MESSAGES.ai_daily_ceiling), color: 'warning' })
+        return
       }
     }
     upgradeModal.show(buildPaywallOptions(resolvedInput))

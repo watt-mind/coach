@@ -219,6 +219,36 @@ describe('recommendTodayActivityTask', () => {
     expect(prompt.includes('Allergies: MILK')).toBe(Boolean(settings))
   })
 
+  it('treats a week off like a rest day and asks about no optional session', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const week = {
+      id: 'w',
+      weekNumber: 2,
+      startDate: new Date('2026-03-09T00:00:00.000Z'),
+      endDate: new Date('2026-03-15T00:00:00.000Z'),
+      volumeTargetMinutes: 0,
+      tssTarget: 0
+    }
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
+      name: 'Plan',
+      events: [],
+      blocks: [{ startDate: week.startDate, durationWeeks: 4, weeks: [week] }]
+    } as any)
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    await (recommendTodayActivityTask as any)
+      .run({ userId: 'user-1', date: new Date('2026-03-10T00:00:00.000Z') })
+      .catch(() => {})
+    vi.mocked(prisma.trainingPlan.findFirst).mockReset()
+
+    const prompt = generateStructuredAnalysis.mock.lastCall![0] as string
+    expect(prompt).toContain('Week TSS Target: 0 (planned week off)')
+    expect(prompt).toContain('a week off that the athlete planned (0 hours)')
+    expect(prompt).not.toContain('could do an optional session')
+    // Their own sessions and races in that week stay
+    expect(prompt).toContain('Sessions and races that are on the calendar all the same')
+    expect(prompt).toContain('unless the athlete asks for one in their feedback')
+  })
+
   it('saves meal advice with the sessions of the window it is for', async () => {
     const { prisma } = await import('../../../server/utils/db')
     vi.mocked(prisma.user.findUnique).mockResolvedValue({

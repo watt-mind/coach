@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "このワークアウトが予定セッションに紐付けられているか。",
   "detail_fact_tip_targetOvershootPct": "強すぎた場合の目標超過の平均。",
   "detail_fact_tip_targetUndershootPct": "弱すぎた場合の目標未達の平均。",
-  "detail_fact_tip_timeAboveThresholdPct": "閾値相当を超える強度で過ごした割合。",
+  "detail_fact_tip_timeAboveThresholdPct": "セッションのうち閾値を超えていた時間の割合（FTP、なければ閾値心拍数）。",
   "detail_fact_tip_torqueProfile": "サイクリングのケイデンスに基づくペダリングの簡単な特徴付け。",
   "detail_fact_tip_warmupExcludedMinutes": "ウォームアップの影響で誤判定しないようデカップリングから除外した分数。",
   "detail_fact_tip_workIntervalHitRate": "予定の運動区間のうち目標付近だった割合。",

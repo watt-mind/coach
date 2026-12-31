@@ -15,6 +15,9 @@ vi.mock('ai', () => ({
   generateObject: (...args: any[]) => generateObjectMock(...args)
 }))
 
+vi.mock('../../../../../server/utils/ai-operation-settings', () => ({
+  getSmallJobModelId: async () => 'gemini-3.1-flash-lite'
+}))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     llmUsage: {

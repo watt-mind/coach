@@ -78,9 +78,16 @@ export function usePlanArchitect(planId: string) {
    */
   const removedIds = { workouts: new Set<string>(), generated: new Set<string>() }
 
+  /**
+   * By week id, the sessions that a week off took out of the draft since the last save, and the
+   * order of the sessions before.
+   */
+  const sessionsOfWeeksOff = new Map<string, { sessions: any[]; order: string[] }>()
+
   function forgetRemovals() {
     removedIds.workouts.clear()
     removedIds.generated.clear()
+    sessionsOfWeeksOff.clear()
   }
 
   /** The last save, when it failed without saying whether the plan was saved. */
@@ -569,8 +576,25 @@ export function usePlanArchitect(planId: string) {
     if (!week) return
     const ids = new Set(workoutsOfWeekOff(week).map(({ id }) => id))
     for (const id of ids) removedIds.generated.add(id)
+    sessionsOfWeeksOff.set(week.id, {
+      sessions: week.workouts.filter(({ id }: any) => ids.has(id)),
+      order: week.workouts.map(({ id }: any) => id)
+    })
     week.workouts = week.workouts.filter(({ id }: any) => !ids.has(id))
     apply!()
+  }
+
+  /** Undoes the removals of a week off that is trained after all. */
+  function restoreSessions(week: any) {
+    const { sessions, order } = sessionsOfWeeksOff.get(week.id) ?? { sessions: [], order: [] }
+    if (!sessions.length) return
+    sessionsOfWeeksOff.delete(week.id)
+    for (const { id } of sessions) removedIds.generated.delete(id)
+    const position = ({ id }: any) => (order.includes(id) ? order.indexOf(id) : order.length)
+    week.workouts = [
+      ...week.workouts,
+      ...sessions.map((session) => ({ ...session, weekIndex: week.weekNumber }))
+    ].sort((a, b) => position(a) - position(b))
   }
 
   /** `done` runs once the targets are set, so not before a question about a week off is confirmed. */
@@ -588,6 +612,7 @@ export function usePlanArchitect(planId: string) {
     const changed = { volumeTargetMinutes, tssTarget: isTurnedOff ? 0 : tssTarget }
     const apply = () => {
       Object.assign(week, changed)
+      if (!isRestWeek(week)) restoreSessions(week)
       done?.()
     }
     if (isRestWeek(changed) && !isRestWeek(week) && workoutsOfWeekOff(week).length) {
@@ -1055,6 +1080,7 @@ export function usePlanArchitect(planId: string) {
     for (const ids of Object.values(removedIds)) {
       for (const id of [...ids]) ids.add(persisted(id))
     }
+    for (const [id, off] of [...sessionsOfWeeksOff]) sessionsOfWeeksOff.set(persisted(id), off)
     remap(blockToRemove.value, 'id')
     remap(activeWeekId, 'value')
     remap(selectedChartWeekId, 'value')
@@ -1081,6 +1107,29 @@ export function usePlanArchitect(planId: string) {
         week?.tssTarget === sentWeek.tssTarget
       if (week) Object.assign(week, { isRecovery }, isUntouched && targets)
       Object.assign(sentWeek, adjusted)
+    }
+  }
+
+  /**
+   * The saved removals cannot be cancelled any more. A session restored while the save was under
+   * way is off the calendar by now, so the next save adds it as a new one.
+   */
+  function settleRemovals(ids: string[]) {
+    const removed = new Set(ids)
+    for (const [weekId, { sessions, order }] of [...sessionsOfWeeksOff]) {
+      const left = sessions.filter(({ id }) => !removed.has(id))
+      if (left.length) sessionsOfWeeksOff.set(weekId, { sessions: left, order })
+      else sessionsOfWeeksOff.delete(weekId)
+    }
+    for (const week of orderedPlanWeeks.value) {
+      for (const workout of week.workouts) {
+        if (!removed.has(workout.id)) continue
+        Object.assign(workout, {
+          id: tempId('workout'),
+          tss: copiedLoad(workout),
+          hasUnsetZero: false
+        })
+      }
     }
   }
 
@@ -1150,6 +1199,7 @@ export function usePlanArchitect(planId: string) {
     baseRevision = result?.revision
     applyPersistedIds(result?.idMap || {}, sent)
     applyAdjustedWeeks(result?.adjustedWeeks || {}, sent)
+    settleRemovals(body.removedGeneratedIds ?? [])
     // The architecture is committed from here on, even if publication fails
     const {
       revision: _revision,

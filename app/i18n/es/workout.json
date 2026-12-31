@@ -404,7 +404,7 @@
   "detail_fact_tip_planLinked": "Si este entrenamiento está vinculado a una sesión planificada.",
   "detail_fact_tip_targetOvershootPct": "Exceso medio sobre el objetivo cuando el atleta fue demasiado fuerte.",
   "detail_fact_tip_targetUndershootPct": "Déficit medio respecto al objetivo cuando el atleta fue demasiado suave.",
-  "detail_fact_tip_timeAboveThresholdPct": "Parte de la sesión por encima de intensidades de umbral.",
+  "detail_fact_tip_timeAboveThresholdPct": "Parte del tiempo de la sesión por encima de tu umbral (FTP o, si no, frecuencia cardíaca umbral).",
   "detail_fact_tip_torqueProfile": "Caracterización sencilla del pedaleo según la cadencia en ciclismo.",
   "detail_fact_tip_warmupExcludedMinutes": "Minutos excluidos del cálculo de desacoplamiento para que el calentamiento no genere falsos positivos.",
   "detail_fact_tip_workIntervalHitRate": "Porcentaje de intervalos de trabajo que quedaron cerca de su objetivo.",

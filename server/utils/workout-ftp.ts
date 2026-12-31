@@ -42,10 +42,19 @@ export async function findWorkoutFtp(
     await sportSettingsRepository.getForActivityType(userId, workout.type!),
     'ftp'
   )
+  return findEnteredFtp(userId, profile, () => sportSettingsRepository.getDefault(userId))
+}
+
+/** The FTP of the profile of another sport than cycling, unless it was only taken over from there. */
+export async function findEnteredFtp(
+  userId: string,
+  profile: any,
+  loadGeneral: () => Promise<{ ftp?: number | null } | null | undefined>
+): Promise<number | null> {
   if (!profile?.ftp || !hasOwnFtp(profile)) return null
   if (profile.source === 'intervals') return profile.ftp
   // Profiles made here started with the general FTP of that day, which has often grown since.
-  const general = await sportSettingsRepository.getDefault(userId)
+  const general = await loadGeneral()
   if (profile.ftp > (general?.ftp ?? 0)) return profile.ftp
   if (profile.ftp === general?.ftp) return null
   return (await isEnteredFtp(userId, profile)) ? profile.ftp : null
@@ -53,7 +62,7 @@ export async function findWorkoutFtp(
 
 /**
  * Whether the athlete must have entered the FTP of a profile: a general one is on record from before
- * the profile was made, and no general one was ever this value.
+ * the profile was made, or there was none at that time, and no general one was ever this value.
  */
 async function isEnteredFtp(
   userId: string,
@@ -68,7 +77,11 @@ async function isEnteredFtp(
       select: { value: true, oldValue: true, date: true }
     })
   ])
-  if (!changes.some(({ date }) => date <= createdAt)) return false
+  const [first] = changes.sort((a, b) => a.date.getTime() - b.date.getTime())
+  if (!first) return false
+  // The first general FTP came after the profile, which so had none to start with.
+  const hadNoGeneral = !first.oldValue && first.value > 0
+  if (first.date > createdAt && !hadNoGeneral) return false
 
   const general = [user?.ftp, ...changes.flatMap(({ value, oldValue }) => [value, oldValue])]
   if (general.some((value) => value && Math.round(value) === ftp)) return false

@@ -1,3 +1,6 @@
+import { describeIntakeLevel } from '../server/utils/nutrition/intake-level'
+import { NUTRITION_SAFETY_RULES } from '../server/utils/coach-safety'
+import { loadDietaryRestrictions } from '../server/utils/nutrition/dietary-restrictions'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { hasLoggedIntake, knownIntake } from '../shared/nutrition-intake'
 import {
@@ -155,6 +158,7 @@ type ExplanationUserProfile = {
   language?: string | null
   name?: string | null
   nickname?: string | null
+  weight?: number | null
 } | null
 
 async function generateUnifiedNutritionAnalysis(
@@ -188,7 +192,7 @@ ${nutrition
     return `- ${formatDateUTC(n.date)}: ${knownIntake(n, 'calories') ?? 'N/A '}kcal (P:${share('protein')} C:${share('carbs')} F:${share('fat')}) Water: ${n.waterMl ? `${(n.waterMl / 1000).toFixed(1)}L` : 'N/A'}`
   })
   .join('\n')}
-
+${await loadDietaryRestrictions(userId)}${describeIntakeLevel(nutrition, user?.weight, getUserLocalDate(await getUserTimezone(userId)))}${NUTRITION_SAFETY_RULES}
 INSTRUCTIONS:
 Provide a structured analysis for EACH of the following metrics:
 ${NUTRITION_METRICS.map((m) => `- ${getMetricDisplayName('nutrition', m)} (Key: "${m}")`).join('\n')}
@@ -356,7 +360,7 @@ export async function runGenerateScoreExplanations(
     getTrendWorkouts(userId, timezone, maxPeriod),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { language: true, name: true, nickname: true }
+      select: { language: true, name: true, nickname: true, weight: true }
     }),
     prisma.scoreTrendExplanation.findMany({
       where: {

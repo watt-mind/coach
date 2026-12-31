@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({ streams: {} as any, run: {} as any }))
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
+    eventCourse: { findUnique: async () => null },
     workout: {
       findMany: async ({ where }: any) =>
         [

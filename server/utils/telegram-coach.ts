@@ -1,3 +1,4 @@
+import { addLlmUsage, type LlmTokenUsage } from './ai-config'
 import { willRetryTask, type TaskAttemptContext } from './task-retry'
 import {
   recoverInterruptedTelegramReplies,
@@ -17,7 +18,9 @@ import {
 } from './chat/history'
 import { addDraftNotes, addMessageDates } from './chat/history-notes'
 import { classifyChatSkills, expandSkillSelectionForRequest } from './chat/skills'
-import { buildTurnExecutionSkillConfig } from './chat/turn-executor'
+import { buildTurnExecutionSkillConfig, getChatProviderOptions } from './chat/turn-executor'
+import { createModelProvider } from './ai-models'
+import { withModelForFiles } from './gemini-fallback'
 import { signChatMessages } from './chat-files'
 import { transformHistoryToCoreMessages } from './ai-history'
 import { normalizeCoreMessagesForGemini } from './chat/core-message-normalizer'
@@ -396,8 +399,7 @@ async function answerMessage(
       })
     ])
     const {
-      google,
-      modelName,
+      modelSettings: chatSettings,
       tools: preparedTools,
       systemInstruction: athleteInstruction,
       aiSettings
@@ -455,12 +457,16 @@ async function answerMessage(
       )
     )
     const normalizedMessages = normalizeCoreMessagesForGemini(coreMessages)
+    const modelSettings = withModelForFiles(chatSettings, coreMessages)
+    const modelName = modelSettings.modelId
+    const languageModel = createModelProvider()(modelName)
 
     // Generate Response
     let result
     try {
       result = await generateText({
-        model: google(modelName),
+        model: languageModel,
+        providerOptions: getChatProviderOptions(modelSettings),
         instructions: systemInstruction,
         messages: normalizedMessages as any,
         tools: tools as any,
@@ -483,6 +489,8 @@ async function answerMessage(
 
       throw llmError // Re-throw to be caught by outer block
     }
+
+    let usage: LlmTokenUsage = result.usage
 
     // Telegram has no approve button, so a tool that waits for approval doesn't run here.
     const awaitingApproval = new Set<string>()
@@ -507,11 +515,13 @@ async function answerMessage(
       responseText = [responseText, notice].filter(Boolean).join('\n\n')
     } else if (!responseText && toolCallsUsed.length > 0) {
       const continuation = await generateText({
-        model: google(modelName),
+        model: languageModel,
+        providerOptions: getChatProviderOptions(modelSettings),
         instructions: `${systemInstruction}\n\nAnswer the user's latest message using the completed tool results above. Return a concise, user-facing answer in the user's language. Do not call tools.`,
         messages: [...(normalizedMessages as any[]), ...(result.responseMessages as any[])]
       })
       responseText = continuation.text.trim()
+      usage = addLlmUsage(usage, continuation.usage)
     }
 
     if (!responseText) {
@@ -538,7 +548,7 @@ async function answerMessage(
       modelType: 'flash', // Assuming flash for now or from prepareAI if exposed
       content: text,
       response: responseText,
-      usage: result.usage,
+      usage,
       messageId: aiMsg.id,
       durationMs: Date.now() - startTime
     } as any)

@@ -3,6 +3,9 @@ import { extractMemoryCandidatesFromConversation } from '../../../../../server/u
 
 const { generateObject } = vi.hoisted(() => ({ generateObject: vi.fn() }))
 vi.mock('ai', () => ({ generateObject }))
+vi.mock('../../../../../server/utils/ai-operation-settings', () => ({
+  getSmallJobModelId: async () => 'gemini-3.1-flash-lite'
+}))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     llmUsage: { create: vi.fn().mockResolvedValue(null) },

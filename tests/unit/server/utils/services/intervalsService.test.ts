@@ -851,7 +851,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
 
   function mockStoredWorkoutType(type: string | null) {
     vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) => {
-      if (args?.select?.type) return { type } as any
+      if (args?.select?.type && !args.select.elevationGain) return { type } as any
       return {
         averageWatts: 200,
         maxWatts: 400,

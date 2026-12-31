@@ -5,6 +5,7 @@ import { generateStructuredAnalysis } from '../gemini'
 import { logger } from '@trigger.dev/sdk/v3'
 import { windowWorkoutIds } from '../../../shared/window-keys'
 import { dietaryConstraintValues, mealNamesExcludedFood } from '../nutrition/dietary-constraints'
+import { isCarbTargetCovered } from '../nutrition/logged-window'
 
 export interface MealRecommendationOptions {
   scope: 'MEAL' | 'DAY'
@@ -493,9 +494,10 @@ export const mealRecommendationService = {
       // What the meals are sized for, which a client can show
       const sizedFor = found ? { targetCarbs: resolveTargetCarbs(targetContext, found, carbs) } : {}
       // Several windows that start together count with what is open in all of them.
-      const isCovered =
-        found?.targetCarbs > MIN_CARB_TOLERANCE_G &&
-        Math.max(found.openCarbs ?? Infinity, carbs ?? 0) <= MIN_CARB_TOLERANCE_G
+      const isCovered = isCarbTargetCovered(
+        Number(found?.targetCarbs || 0),
+        Math.max(found?.openCarbs ?? Infinity, carbs ?? 0)
+      )
       // The other nutrients of a partly eaten window shrink along with its carbohydrate.
       const openShare = carbs && targetCarbs && !isCovered ? carbs / targetCarbs : 1
       const targets = {
@@ -825,7 +827,8 @@ GUIDELINES:
 6. Meal titles must be plain dish names only.
    - Do NOT include list labels or prefixes such as "Option 1:", "Option 2 -", "Daily Base:", "Meal 1:", or equivalents in any language.
 7. Use "items" for ingredient rows and keep them suitable for a future grocery list aggregation flow.
-8. No ingredient may contain anything listed under Dietary Profile, Allergies, Intolerances or Exclusions.
+8. No ingredient may contain anything listed under Dietary Profile, Allergies, Intolerances or Exclusions. When a product often holds traces of an allergen, name the version without it.
+9. Meet the targets with ordinary food and drinks: no medication, no caffeine pills, no weight loss products, and no words that praise eating less.
 ${repairNote ? `\nCORRECTION REQUIRED: ${repairNote}\n` : ''}
 Return the options in a structured JSON format.`
 

@@ -1,3 +1,4 @@
+import { SESSION_SAFETY_RULES } from '../server/utils/coach-safety'
 import {
   findHandSetLoad,
   isTemplateSessionEdited,
@@ -45,7 +46,10 @@ import {
   WORKOUT_STRUCTURE_AI_MAX_RETRIES,
   WORKOUT_STRUCTURE_AI_TIMEOUT_MS
 } from '../server/utils/workout-ai-timeouts'
-import { hasValidRepeatBlockRecovery } from '../server/utils/structured-workout-validation'
+import {
+  hasValidRepeatBlockRecovery,
+  type ThresholdRefs
+} from '../server/utils/structured-workout-validation'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
@@ -214,7 +218,7 @@ const workoutStructureSchema = {
             minimum: 1,
             maximum: 50,
             description:
-              'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps.'
+              'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps, over-unders by time excepted.'
           },
           type: { type: 'string', enum: ['Warmup', 'Active', 'Rest', 'Cooldown'] },
           durationSeconds: { type: 'integer', minimum: 1 },
@@ -677,13 +681,16 @@ function validateStructuredCoverage(params: {
   actualDurationSec: number
   steps: any[]
   workout: any
-  thresholdPace?: number
+  refs: ThresholdRefs
   preserveStructure?: boolean
 }) {
   const { plannedDurationSec, actualDurationSec, steps, workout, preserveStructure } = params
-  const { thresholdPace } = params
+  const { refs } = params
 
-  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, { thresholdPace })
+  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, {
+    thresholdPace: refs.thresholdPace,
+    refs
+  })
   if (!repeatRecoveryCheck.valid) {
     return repeatRecoveryCheck
   }
@@ -1104,7 +1111,8 @@ ${strengthIntensityContext}
 
 ${targetingBlock}
 
-For Zone 2 workouts, target the user's defined Z2 range for this sport before generic percentages.`
+For Zone 2 workouts, target the user's defined Z2 range for this sport before generic percentages.
+${SESSION_SAFETY_RULES}`
 
     const draftPrompt =
       generatorMode === 'draft_json_v1'
@@ -1149,6 +1157,21 @@ ${sportSpecificInstructions}
 
 OUTPUT JSON matching the schema.`
         : ''
+
+    // A corrective retry replaces the prompt, so it needs to know again what the session is about.
+    const buildRetryPrompt = (params: Parameters<typeof buildCorrectiveStructureRetryPrompt>[0]) =>
+      buildCorrectiveStructureRetryPrompt({
+        ...params,
+        extraInstructions: [
+          params.extraInstructions,
+          targetingBlock,
+          workout.description && `DESCRIPTION: ${workout.description}`,
+          aiContextBlock,
+          SESSION_SAFETY_RULES
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+      })
 
     let promptForAttempt = generatorMode === 'draft_json_v1' ? draftPrompt : legacyPrompt
     logStage('prompt-built', {
@@ -1226,7 +1249,7 @@ OUTPUT JSON matching the schema.`
           attempt
         })
         if (attempt === 1) {
-          promptForAttempt = buildCorrectiveStructureRetryPrompt({
+          promptForAttempt = buildRetryPrompt({
             workout,
             reason: aiError.message,
             previousDraft: lastAiOutputForRetry,
@@ -1293,13 +1316,12 @@ OUTPUT JSON matching the schema.`
             )
           }
 
-          promptForAttempt = buildCorrectiveStructureRetryPrompt({
+          promptForAttempt = buildRetryPrompt({
             workout,
             reason: strengthValidation.reason ?? 'Strength validation failed',
             previousDraft: lastAiOutputForRetry,
             generatorMode,
-            extraInstructions:
-              "Return native strength 'blocks' with exercise 'steps' and per-set 'setRows'. Loaded lifts must use real sets/reps/load."
+            extraInstructions: `Return native strength 'blocks' with exercise 'steps' and per-set 'setRows'. Loaded lifts must use real sets/reps/load.`
           })
           logStage('strength-validation-retry-requested', {
             attempt,
@@ -1311,7 +1333,7 @@ OUTPUT JSON matching the schema.`
 
       const isCyclingRide = workout.type === 'Ride' || workout.type === 'VirtualRide'
       if (!ftp && sanitizePowerWithoutFtp(structure.steps, isCyclingRide) > 0 && attempt === 1) {
-        promptForAttempt = buildCorrectiveStructureRetryPrompt({
+        promptForAttempt = buildRetryPrompt({
           workout,
           reason: 'Power targets were given in watts but the athlete FTP is unknown',
           previousDraft: lastAiOutputForRetry,
@@ -1321,10 +1343,15 @@ OUTPUT JSON matching the schema.`
       }
 
       // With no retry left, a missing recovery is added here instead of failing the generation.
-      if (attempt >= 2 && !isStrength && !hasValidRepeatBlockRecovery(structure.steps).valid) {
+      if (
+        attempt >= 2 &&
+        !isStrength &&
+        !hasValidRepeatBlockRecovery(structure.steps, { refs: metricRefs() }).valid
+      ) {
         const addedSeconds = repairMissingRecovery(structure.steps, {
           plannedDurationSec: Number(workout.durationSec || 0),
-          workoutType: workout.type
+          workoutType: workout.type,
+          refs: metricRefs()
         })
         logStage('recovery-repaired', { addedSeconds })
       }
@@ -1355,7 +1382,7 @@ OUTPUT JSON matching the schema.`
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],
-        thresholdPace,
+        refs: metricRefs(),
         workout,
         preserveStructure: preserveExistingStructure
       })
@@ -1397,7 +1424,7 @@ OUTPUT JSON matching the schema.`
         workout.type === 'Swim'
           ? 'For swim workouts, account for sendoffSeconds/restSeconds and targetSplit so total pool time matches the planned duration.'
           : undefined
-      promptForAttempt = buildCorrectiveStructureRetryPrompt({
+      promptForAttempt = buildRetryPrompt({
         workout,
         reason: coverageValidation.reason ?? 'Coverage validation failed',
         previousDraft: lastAiOutputForRetry,

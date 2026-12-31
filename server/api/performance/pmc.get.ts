@@ -1,3 +1,4 @@
+import { averagedDays } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
@@ -78,6 +79,12 @@ defineRouteMeta({
                     currentTSB: { type: 'number' },
                     startCTL: { type: 'number', description: 'CTL before the first day of data.' },
                     startATL: { type: 'number', description: 'ATL before the first day of data.' },
+                    weeklyTSS: { type: 'number', description: 'TSS of the last seven days.' },
+                    avgWeeklyTSS: {
+                      type: 'number',
+                      description:
+                        'TSS per week of the period, counted from the first record for a shorter history, over at least seven days.'
+                    },
                     formStatus: { type: 'string' },
                     formColor: { type: 'string' },
                     formDescription: { type: 'string' },
@@ -125,6 +132,7 @@ export default defineEventHandler(async (event) => {
   // This mode promises the values of Intervals.icu, so ours must not correct them.
   const exactProviderLoads = displayMode === 'intervals'
 
+  const firstRecord = await findFirstLoadDay(userId, timezone)
   let startDate = getUserLocalDate(timezone)
   if (days === 'YTD') {
     // January 1 of the athlete's year, as a calendar day.
@@ -132,10 +140,7 @@ export default defineEventHandler(async (event) => {
   } else {
     // Start date is relative to TODAY, regardless of extended end date (to keep window consistent)
     startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
-    if (days === MAX_DAYS) {
-      const firstRecord = await findFirstLoadDay(userId, timezone)
-      if (firstRecord && firstRecord < startDate) startDate = firstRecord
-    }
+    if (days === MAX_DAYS && firstRecord && firstRecord < startDate) startDate = firstRecord
   }
   startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)
 
@@ -202,6 +207,9 @@ export default defineEventHandler(async (event) => {
   const workoutCount = metrics.reduce((sum, m) => sum + tssWorkoutsOf(m), 0)
   const avgTSS = workoutCount > 0 ? totalTSS / workoutCount : 0
 
+  const weeks = averagedDays(firstRecord, endDate, metrics.length) / 7
+  const avgWeeklyTSS = weeks > 0 ? totalTSS / weeks : 0
+
   // Format data for chart
   const data = metrics.map((m: PMCMetrics) => ({
     date: m.date.toISOString(),
@@ -222,6 +230,7 @@ export default defineEventHandler(async (event) => {
       startATL: before.atl,
       avgTSS,
       weeklyTSS,
+      avgWeeklyTSS,
       displayMode,
       formStatus: summary.formStatus.status,
       formColor: summary.formStatus.color,

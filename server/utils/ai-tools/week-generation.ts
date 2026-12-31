@@ -16,6 +16,7 @@ import {
   isGenerationRunning,
   startWeekGeneration
 } from '../plans/start-week-generation'
+import { isCeilingError } from '../quotas/cost-ceiling'
 import { checkQuota, isQuotaExceededError } from '../quotas/engine'
 import {
   getTaskRun,
@@ -87,6 +88,7 @@ async function prepareWeek(userId: string, timezone: string, args: GenerateWeekA
     await checkQuota(userId, 'weekly_plan_generation', { reserved })
   } catch (error: any) {
     if (!isQuotaExceededError(error)) throw error
+    if (isCeilingError(error)) return refuse(error.message, { quota_exceeded: true })
     // Thrown after an approval, it would end the turn as if the allowance of the chat were used up.
     const { limit, window, resetsAt, requiredTier } = error.data ?? {}
     return refuse(

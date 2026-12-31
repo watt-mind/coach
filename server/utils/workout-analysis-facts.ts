@@ -7,7 +7,7 @@ import {
 } from './performance-metrics'
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
-import { hasFtpOfItsSport } from '../../shared/workout-support-matrix'
+import { hasFtpOfItsSport, hasPowerZonesOfItsSport } from '../../shared/workout-support-matrix'
 import {
   formatCadenceWithUnit,
   getLapCadenceScale,
@@ -18,7 +18,12 @@ import {
 import { valueRange } from '../../shared/value-range'
 import { measuredPower } from '../../shared/power-gaps'
 import { averageByTime, sampleCoverageSeconds } from '../../shared/sample-clock'
-import { currentZoneTimes } from '../../shared/zone-times'
+import {
+  calculateZoneSeconds,
+  currentZoneTimes,
+  hasReadings as hasZoneReadings,
+  isValidHeartRate
+} from '../../shared/zone-times'
 import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
@@ -3370,13 +3375,28 @@ function getZoneDominance(zoneTimes: unknown, prefix: 'Z' | 'HRZ') {
   return `${prefix}${maxIndex + 1}`
 }
 
-function getTimeAboveThresholdPct(zoneTimes: unknown): number | null {
-  const values = asNumberArray(zoneTimes)
-  if (values.length < 4) return null
-  const total = values.reduce((sum, value) => sum + value, 0)
-  if (total <= 0) return null
-  const aboveThreshold = values.slice(3).reduce((sum, value) => sum + value, 0)
-  return round((aboveThreshold / total) * 100, 1)
+/**
+ * The time-weighted share of the readings above the athlete's threshold. Zone totals can't say it,
+ * as a zone can hold both sides of the threshold.
+ */
+function getTimeAboveThresholdPct(
+  time: unknown,
+  readings: unknown,
+  threshold: number,
+  isReading?: (value: number) => boolean
+): number | null {
+  if (!(threshold > 0) || !hasZoneReadings(readings)) return null
+  const [below, above] = calculateZoneSeconds(
+    time,
+    readings,
+    [
+      { name: 'below', min: 0, max: threshold },
+      { name: 'above', min: threshold, max: Infinity }
+    ],
+    isReading
+  )
+  const total = below! + above!
+  return total > 0 ? round((above! / total) * 100, 1) : null
 }
 
 function computeAverage(values: number[]): number | null {
@@ -5265,8 +5285,21 @@ export function buildWorkoutAnalysisFactsV2({
       dominantPowerZone: getZoneDominance(zoneTimes.powerZoneTimes, 'Z'),
       dominantHrZone: getZoneDominance(currentHrZoneTimes, 'HRZ'),
       timeAboveThresholdPct:
-        getTimeAboveThresholdPct(zoneTimes.powerZoneTimes) ??
-        getTimeAboveThresholdPct(currentHrZoneTimes)
+        (hasPowerZonesOfItsSport(workout?.type, sportSettings)
+          ? getTimeAboveThresholdPct(
+              workout?.streams?.time,
+              measuredPower(workout?.streams ?? {}),
+              refs.ftp
+            )
+          : null) ??
+        (hrStats.usable
+          ? getTimeAboveThresholdPct(
+              workout?.streams?.time,
+              workout?.streams?.heartrate,
+              refs.lthr,
+              isValidHeartRate
+            )
+          : null)
     },
     sportSpecific
   }

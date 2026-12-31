@@ -229,4 +229,65 @@ describe('buildRacePlan', () => {
     const west = { ...user, timezone: 'Pacific/Honolulu' }
     expect(await buildRacePlan(west, today, new Date('2026-12-20T05:00:00Z'))).not.toBeNull()
   })
+
+  describe('with a course', () => {
+    /** 40% flat, a climb of 5% and its descent, in steps of 1% of the distance. */
+    const course = (distanceM: number) => {
+      const heights = [100]
+      for (let i = 0; i < 100; i += 1) {
+        const grade = i >= 40 && i < 60 ? 5 : i >= 60 && i < 80 ? -5 : 0
+        heights.push(heights.at(-1)! + ((distanceM / 100) * grade) / 100)
+      }
+      return { course: { create: { name: 'race.gpx', distanceM, elevations: heights } } }
+    }
+
+    it('paces a trail race by its climbs, which has no finish time of its own', async () => {
+      const race = { type: 'Trail Run', subType: 'Trail', distance: 20, expectedDuration: 2.5 }
+      const plan = await buildRacePlan(user, await addEvent({ ...race, ...course(19600) }), now)
+      const { sections, ascentM, isOtherDistance } = plan!.course!
+      expect(plan).toMatchObject({ noPrediction: 'course', courseLeg: 'run' })
+      expect(isOtherDistance).toBe(false)
+      expect(ascentM).toBeGreaterThan(180)
+      expect(sections.map(({ kind }) => kind)).toEqual(['flat', 'climb', 'descent', 'flat'])
+      expect(sections[1]!.paceSecPerKm).toBeGreaterThan(sections[0]!.paceSecPerKm!)
+      expect(sections.at(-1)).toMatchObject({ endSec: 9000 })
+      expect(sections.at(-1)!.toM).toBeCloseTo(20000)
+    })
+
+    it('takes a distance and a climb that the event leaves out from the course', async () => {
+      await addRun('race', 10, 10000, 2700)
+      const flat = await buildRacePlan(user, await addEvent({ subType: null, distance: 12 }), now)
+      const hilly = await buildRacePlan(
+        user,
+        await addEvent({ subType: null, ...course(12000) }),
+        now
+      )
+      expect(hilly!.prediction!.middleSec).toBeGreaterThan(flat!.prediction!.middleSec)
+      expect(hilly!.course!.sections.at(-1)!.endSec).toBe(hilly!.target!.seconds)
+    })
+
+    it('gives no targets for a file of another length', async () => {
+      const event = await addEvent({ expectedDuration: 1, ...course(21000) })
+      const plan = await buildRacePlan(user, event, now)
+      expect(plan!.course).toMatchObject({ isOtherDistance: true, distanceM: 21000 })
+      expect(plan!.course!.sections.every(({ endSec }) => endSec === null)).toBe(true)
+      expect(plan!.target!.seconds).toBe(3600)
+    })
+
+    it('times the bike leg of a triathlon by its course', async () => {
+      const race = { type: 'Triathlon', subType: 'Triathlon', distance: 113, expectedDuration: 5 }
+      const plan = await buildRacePlan(user, await addEvent({ ...race, ...course(90000) }), now)
+      expect(plan).toMatchObject({ courseLeg: 'bike_leg', power: null })
+      expect(plan!.course!.sections.at(-1)).toMatchObject({ endSec: 9000, toM: 90000, watts: null })
+
+      const runCourse = await addEvent({ ...race, ...course(21000) })
+      expect((await buildRacePlan(user, runCourse, now))!.course!.isOtherDistance).toBe(true)
+    })
+
+    it('asks for no course where the others decide the pace', async () => {
+      const race = { type: 'Ride', subType: 'Criterium', expectedDuration: 1 }
+      const plan = await buildRacePlan(user, await addEvent({ ...race, ...course(40000) }), now)
+      expect(plan).toMatchObject({ courseLeg: null, course: null })
+    })
+  })
 })

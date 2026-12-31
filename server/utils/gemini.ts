@@ -9,7 +9,8 @@ import path from 'node:path'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
 import { generateText, generateObject, jsonSchema } from 'ai'
-import { assertGeminiText, createGeminiProvider } from './gemini-provider'
+import { assertGeminiText } from './gemini-provider'
+import { buildModelProviderOptions, buildNoThinkingOptions, createModelProvider } from './ai-models'
 import {
   getMoodLabel,
   getStressLabel,
@@ -23,8 +24,13 @@ import {
 import { formatPromptDistance, formatPromptTemperature } from './ai-prompt-format'
 import { MPS_TO_MPH, metresPerSecondToKmh, readAverageSpeed } from '../../shared/units'
 
-import type { GeminiModel } from './ai-config'
-import { MODEL_NAMES, calculateLlmCost, resolveModelId } from './ai-config'
+import {
+  MODEL_NAMES,
+  describeLlmUsage,
+  resolveModelId,
+  type GeminiModel,
+  type LlmTokenUsage
+} from './ai-config'
 import { getLlmOperationSettings } from './ai-operation-settings'
 import { getCurrentTaskExecution } from './task-registry'
 import { enforceSchemaTextLimits } from './llm-text-limits'
@@ -32,71 +38,9 @@ import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
 import { formatCadenceWithUnit, workoutCadence } from '../../shared/cadence'
 import { formatReadiness } from '../../shared/readiness'
 import { isPlanLeg } from '../../shared/multisport'
+import { assertBelowCostCeiling } from './quotas/cost-ceiling'
 
-const google = createGeminiProvider()
-
-/**
- * Log LLM usage to database for cost tracking and analysis
- */
-async function logLlmUsage(params: {
-  userId?: string
-  model: string
-  modelType: GeminiModel
-  operation: string
-  entityType?: string
-  entityId?: string
-  promptTokens?: number
-  completionTokens?: number
-  cachedTokens?: number
-  reasoningTokens?: number
-  totalTokens?: number
-  estimatedCost?: number
-  durationMs: number
-  retryCount: number
-  success: boolean
-  errorType?: string
-  errorMessage?: string
-  promptPreview?: string
-  responsePreview?: string
-  promptFull?: string
-  responseFull?: string
-  counted?: boolean
-}): Promise<string | undefined> {
-  try {
-    const usage = await prisma.llmUsage.create({
-      data: {
-        userId: params.userId,
-        provider: 'gemini',
-        model: params.model,
-        modelType: params.modelType,
-        operation: params.operation,
-        entityType: params.entityType,
-        entityId: params.entityId,
-        promptTokens: params.promptTokens,
-        completionTokens: params.completionTokens,
-        cachedTokens: params.cachedTokens || 0,
-        reasoningTokens: params.reasoningTokens || 0,
-        totalTokens: params.totalTokens,
-        estimatedCost: params.estimatedCost,
-        durationMs: params.durationMs,
-        retryCount: params.retryCount,
-        success: params.success,
-        errorType: params.errorType,
-        errorMessage: params.errorMessage,
-        promptPreview: params.promptPreview,
-        responsePreview: params.responsePreview,
-        promptFull: params.promptFull,
-        responseFull: params.responseFull,
-        counted: params.counted ?? true
-      }
-    })
-    return usage.id
-  } catch (error) {
-    // Don't let logging errors break the main flow
-    console.error('[Gemini] Failed to log LLM usage:', error)
-    return undefined
-  }
-}
+const languageModel = createModelProvider()
 
 /**
  * Extract preview text (first 500 chars) for debugging
@@ -104,22 +48,6 @@ async function logLlmUsage(params: {
 function getPreview(text: string, maxLength: number = 500): string {
   if (text.length <= maxLength) return text
   return text.substring(0, maxLength) + '...'
-}
-
-type AiSdkUsage = {
-  inputTokens?: number
-  outputTokens?: number
-  inputTokenDetails?: { cacheReadTokens?: number }
-  outputTokenDetails?: { reasoningTokens?: number }
-}
-
-function normalizeAiSdkUsage(usage?: AiSdkUsage) {
-  return {
-    inputTokens: usage?.inputTokens ?? 0,
-    outputTokens: usage?.outputTokens ?? 0,
-    cachedTokens: usage?.inputTokenDetails?.cacheReadTokens ?? 0,
-    reasoningTokens: usage?.outputTokenDetails?.reasoningTokens ?? 0
-  }
 }
 
 /* -------------------------------------------------------------------------- *
@@ -302,7 +230,14 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
 
   const looksLikeContentFilter = () =>
     chain.some((e) => e?.finishReason === 'content-filter') ||
-    has('safety', 'prohibited_content', 'recitation', 'content policy', 'blocked by')
+    has(
+      'safety',
+      'prohibited_content',
+      'recitation',
+      'content policy',
+      'content management policy',
+      'blocked by'
+    )
 
   /* --- Pass 1: structured signals (error codes, class names, HTTP status).
      These are unambiguous, so they win over any message text. --- */
@@ -453,9 +388,7 @@ function reportGeminiFailure(params: {
   return classification
 }
 
-/**
- * Internal helper to log usage from Vercel AI SDK events
- */
+/** Log one model call for the cost figures and the allowances. */
 async function logUsage(params: {
   userId?: string
   modelId: string
@@ -465,312 +398,44 @@ async function logUsage(params: {
   entityId?: string
   prompt: string
   text?: string
-  usage: {
-    inputTokens: number
-    outputTokens: number
-    cachedTokens?: number
-    reasoningTokens?: number
-  }
+  /** Missing when the call failed. */
+  usage?: LlmTokenUsage
   success: boolean
   error?: any
   /** Pre-computed classification from `reportGeminiFailure`; derived from `error` if omitted. */
   errorType?: GeminiErrorType
   durationMs?: number
   counted?: boolean
-}) {
-  const durationMs = params.durationMs || 0
-  const usage = params.usage ?? {
-    inputTokens: 0,
-    outputTokens: 0,
-    cachedTokens: 0,
-    reasoningTokens: 0
-  }
-  const reasoningTokens = usage.reasoningTokens ?? 0
-  const estimatedCost = calculateLlmCost(
-    params.modelId,
-    params.usage.inputTokens,
-    params.usage.outputTokens + reasoningTokens,
-    params.usage.cachedTokens || 0
-  )
-
-  return await logLlmUsage({
-    userId: params.userId,
-    model: params.modelId,
-    modelType: params.modelType,
-    operation: params.operation,
-    entityType: params.entityType,
-    entityId: params.entityId,
-    promptTokens: params.usage.inputTokens,
-    completionTokens: params.usage.outputTokens,
-    cachedTokens: params.usage.cachedTokens || 0,
-    reasoningTokens,
-    totalTokens: params.usage.inputTokens + params.usage.outputTokens + reasoningTokens,
-    estimatedCost,
-    durationMs,
-    retryCount: 0,
-    success: params.success,
-    // CW-328: previously hardcoded to 'api_error', which made every failure — connect
-    // timeout, bad schema, rate limit — indistinguishable in LlmUsage.
-    errorType: params.error
-      ? (params.errorType ?? classifyGeminiError(params.error).type)
-      : undefined,
-    errorMessage: params.error?.message,
-    promptPreview: getPreview(params.prompt),
-    responsePreview: params.text ? getPreview(params.text) : undefined,
-    promptFull: params.prompt,
-    responseFull: params.text,
-    counted: params.counted
-  })
-}
-
-// Retry configuration
-const MAX_RETRIES = 3
-const BASE_DELAY_MS = 1000 // 1 second base delay
-const MAX_DELAY_MS = 60000 // 60 seconds max delay
-
-/**
- * Sleep for a given duration
- */
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-/**
- * Parse retry delay from Google API error response
- */
-function parseRetryDelay(error: any): number | null {
+}): Promise<string | undefined> {
   try {
-    // Check if error message contains RetryInfo
-    const errorString = error.message || JSON.stringify(error)
-    const retryInfoMatch = errorString.match(/"retryDelay":"(\d+)s"/)
-    if (retryInfoMatch && retryInfoMatch[1]) {
-      return parseInt(retryInfoMatch[1], 10) * 1000 // Convert seconds to milliseconds
-    }
-  } catch (e) {
-    // If parsing fails, return null
+    const usage = await prisma.llmUsage.create({
+      data: {
+        ...describeLlmUsage(params.modelId, params.usage),
+        userId: params.userId,
+        modelType: params.modelType,
+        operation: params.operation,
+        entityType: params.entityType,
+        entityId: params.entityId,
+        durationMs: params.durationMs || 0,
+        retryCount: 0,
+        success: params.success,
+        errorType: params.error
+          ? (params.errorType ?? classifyGeminiError(params.error).type)
+          : undefined,
+        errorMessage: params.error?.message,
+        promptPreview: getPreview(params.prompt),
+        responsePreview: params.text ? getPreview(params.text) : undefined,
+        promptFull: params.prompt,
+        responseFull: params.text,
+        counted: params.counted ?? true
+      }
+    })
+    return usage.id
+  } catch (error) {
+    // Don't let logging errors break the main flow
+    console.error('[Gemini] Failed to log LLM usage:', error)
+    return undefined
   }
-  return null
-}
-
-/**
- * Check if error is a rate limit error (429)
- */
-function isRateLimitError(error: any): boolean {
-  const errorString = error.message || JSON.stringify(error)
-  return (
-    errorString.includes('[429') ||
-    errorString.includes('quota') ||
-    errorString.includes('rate limit')
-  )
-}
-
-/**
- * Wrapper function that retries API calls with exponential backoff and tracks usage
- *
- * DEAD CODE — unreferenced anywhere in the repo (CW-328). It is NOT a live retry path:
- * the retry policy that actually applies to Gemini calls is `GEMINI_MAX_RETRIES` above
- * (in-process, via the AI SDK) plus Trigger.dev's task-level retry in `trigger.config.ts`.
- * Neither this function nor its helpers (`isRateLimitError`, `parseRetryDelay`,
- * `MAX_RETRIES`, `BASE_DELAY_MS`, `MAX_DELAY_MS`) run. Kept only to keep the CW-328 diff
- * reviewable; slated for deletion in a follow-up.
- */
-async function retryWithBackoff<T>(
-  fn: () => Promise<T>,
-  context: string = 'API call',
-  trackingParams?: {
-    userId?: string
-    model: string
-    modelType: GeminiModel
-    operation: string
-    entityType?: string
-    entityId?: string
-    prompt: string
-    onUsageLogged?: (usageId: string) => void | Promise<void>
-  }
-): Promise<T> {
-  let lastError: any
-  const startTime = Date.now()
-  let retryCount = 0
-  let result: T | undefined
-
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    try {
-      result = await fn()
-
-      // Log successful usage if tracking is enabled
-      if (trackingParams && result) {
-        const durationMs = Date.now() - startTime
-
-        // Extract token usage from response if available
-        let promptTokens: number | undefined
-        let completionTokens: number | undefined
-        let cachedTokens: number | undefined
-        let reasoningTokens: number | undefined
-        let totalTokens: number | undefined
-        let responseText: string = ''
-
-        // Try to extract usage metadata from the result
-        if (typeof result === 'object' && result !== null) {
-          const anyResult = result as any
-
-          // For generateContent responses - check response.usageMetadata
-          if (anyResult.response?.usageMetadata) {
-            promptTokens = anyResult.response.usageMetadata.promptTokenCount
-            completionTokens = anyResult.response.usageMetadata.candidatesTokenCount
-            totalTokens = anyResult.response.usageMetadata.totalTokenCount
-            cachedTokens = anyResult.response.usageMetadata.cachedContentTokenCount
-            reasoningTokens = anyResult.response.usageMetadata.thoughtsTokenCount
-          }
-          // Direct usageMetadata (for some response types)
-          else if (anyResult.usageMetadata) {
-            promptTokens = anyResult.usageMetadata.promptTokenCount
-            completionTokens = anyResult.usageMetadata.candidatesTokenCount
-            totalTokens = anyResult.usageMetadata.totalTokenCount
-            cachedTokens = anyResult.usageMetadata.cachedContentTokenCount
-            reasoningTokens = anyResult.usageMetadata.thoughtsTokenCount
-          }
-
-          // Try to get response text for preview
-          if (typeof anyResult === 'string') {
-            responseText = anyResult
-          } else if (anyResult.text && typeof anyResult.text === 'function') {
-            try {
-              responseText = anyResult.text()
-            } catch (e) {
-              // Ignore errors getting text
-            }
-          } else if (anyResult.response?.text && typeof anyResult.response.text === 'function') {
-            try {
-              responseText = anyResult.response.text()
-            } catch (e) {
-              // Ignore errors getting text
-            }
-          } else if (typeof anyResult === 'object') {
-            responseText = JSON.stringify(anyResult)
-          }
-        } else if (typeof result === 'string') {
-          responseText = result
-        }
-
-        // Calculate estimated cost
-        const estimatedCost =
-          promptTokens && completionTokens
-            ? calculateLlmCost(
-                trackingParams.model,
-                promptTokens,
-                completionTokens + (reasoningTokens || 0),
-                cachedTokens
-              )
-            : undefined
-
-        const usageId = await logLlmUsage({
-          userId: trackingParams.userId,
-          model: trackingParams.model,
-          modelType: trackingParams.modelType,
-          operation: trackingParams.operation,
-          entityType: trackingParams.entityType,
-          entityId: trackingParams.entityId,
-          promptTokens,
-          completionTokens,
-          cachedTokens,
-          reasoningTokens,
-          totalTokens,
-          estimatedCost,
-          durationMs,
-          retryCount,
-          success: true,
-          promptPreview: getPreview(trackingParams.prompt),
-          responsePreview: getPreview(responseText),
-          promptFull: trackingParams.prompt,
-          responseFull: responseText
-        })
-
-        if (usageId && trackingParams.onUsageLogged) {
-          await trackingParams.onUsageLogged(usageId)
-        }
-      }
-
-      return result
-    } catch (error: any) {
-      lastError = error
-      retryCount++
-
-      // If it's not a rate limit error, throw immediately (after logging)
-      if (!isRateLimitError(error)) {
-        // Log failed usage if tracking is enabled
-        if (trackingParams) {
-          const durationMs = Date.now() - startTime
-          await logLlmUsage({
-            userId: trackingParams.userId,
-            model: trackingParams.model,
-            modelType: trackingParams.modelType,
-            operation: trackingParams.operation,
-            entityType: trackingParams.entityType,
-            entityId: trackingParams.entityId,
-            durationMs,
-            retryCount: retryCount - 1,
-            success: false,
-            errorType: 'api_error',
-            errorMessage: error.message || String(error),
-            promptPreview: getPreview(trackingParams.prompt),
-            promptFull: trackingParams.prompt
-          })
-        }
-        throw error
-      }
-
-      // If we've exhausted retries, throw (after logging)
-      if (attempt === MAX_RETRIES) {
-        console.error(`[Gemini] ${context} failed after ${MAX_RETRIES} retries`)
-
-        // Log rate limit failure if tracking is enabled
-        if (trackingParams) {
-          const durationMs = Date.now() - startTime
-          await logLlmUsage({
-            userId: trackingParams.userId,
-            model: trackingParams.model,
-            modelType: trackingParams.modelType,
-            operation: trackingParams.operation,
-            entityType: trackingParams.entityType,
-            entityId: trackingParams.entityId,
-            durationMs,
-            retryCount,
-            success: false,
-            errorType: 'rate_limit',
-            promptFull: trackingParams.prompt,
-            errorMessage: error.message || String(error),
-            promptPreview: getPreview(trackingParams.prompt)
-          })
-        }
-        throw error
-      }
-
-      // Calculate delay
-      let delayMs: number
-
-      // Try to parse the retry delay from the error
-      const suggestedDelay = parseRetryDelay(error)
-      if (suggestedDelay !== null) {
-        delayMs = Math.min(suggestedDelay, MAX_DELAY_MS)
-        console.log(
-          `[Gemini] Rate limited. Using suggested delay of ${delayMs}ms (attempt ${attempt + 1}/${MAX_RETRIES})`
-        )
-      } else {
-        // Use exponential backoff: baseDelay * 2^attempt with jitter
-        const exponentialDelay = BASE_DELAY_MS * Math.pow(2, attempt)
-        const jitter = Math.random() * 1000 // Add up to 1 second of jitter
-        delayMs = Math.min(exponentialDelay + jitter, MAX_DELAY_MS)
-        console.log(
-          `[Gemini] Rate limited. Retrying after ${Math.round(delayMs)}ms (attempt ${attempt + 1}/${MAX_RETRIES})`
-        )
-      }
-
-      await sleep(delayMs)
-    }
-  }
-
-  // This should never be reached, but TypeScript needs it
-  throw lastError
 }
 
 export interface LlmTrackingContext {
@@ -790,47 +455,6 @@ export interface LlmTrackingContext {
   timeoutMs?: number
 }
 
-/**
- * Build Google Provider Options based on model constraints
- */
-export function buildGoogleProviderOptions(
-  modelId: string,
-  thinkingLevel: string,
-  thinkingBudget: number
-) {
-  const resolvedModelId = resolveModelId(modelId)
-  const providerOptions: any = {}
-
-  if (resolvedModelId.includes('gemini-3')) {
-    // Gemini 3 uses level.
-    // Gemini 3 Pro supports 'low' and 'high'
-    // Gemini 3 Flash supports 'minimal', 'low', 'medium', 'high'
-    let level = thinkingLevel
-    if (resolvedModelId.includes('pro') && !['low', 'high'].includes(level)) {
-      level = level === 'minimal' ? 'low' : 'high' // Map minimal/medium for Pro
-    }
-
-    providerOptions.google = {
-      thinkingConfig: {
-        thinkingLevel: level,
-        includeThoughts: true
-      }
-    }
-  } else {
-    // For 2.5/Latest models, budget is the driver
-    if (thinkingBudget > 0) {
-      providerOptions.google = {
-        thinkingConfig: {
-          thinkingBudget: thinkingBudget,
-          includeThoughts: true
-        }
-      }
-    }
-  }
-
-  return providerOptions
-}
-
 /** Postgres refuses a NUL character, so an answer that holds one could not be saved. */
 export function withoutNulCharacters<T>(value: T): T {
   if (typeof value === 'string') return value.replaceAll('\0', '') as T
@@ -846,6 +470,9 @@ export async function generateCoachAnalysis(
   modelType: GeminiModel = 'flash',
   trackingContext?: LlmTrackingContext
 ): Promise<string> {
+  if (trackingContext) {
+    await assertBelowCostCeiling(trackingContext.userId, trackingContext.operation)
+  }
   const opSettings = await getLlmOperationSettings(
     trackingContext?.userId,
     trackingContext?.operation
@@ -857,8 +484,8 @@ export async function generateCoachAnalysis(
 
   // Configure thinking based on model version and tier settings
   const providerOptions = trackingContext?.disableThinking
-    ? {}
-    : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
+    ? buildNoThinkingOptions(modelName)
+    : buildModelProviderOptions(modelName, thinkingLevel, thinkingBudget)
 
   // Set when a background task runs this call: its deadline also ends the call.
   const taskSignal = getCurrentTaskExecution()?.signal
@@ -866,7 +493,7 @@ export async function generateCoachAnalysis(
 
   try {
     const { text, usage, finishReason } = await generateText({
-      model: google(modelName),
+      model: languageModel(modelName),
       prompt: prompt,
       // CW-328: deliberate policy — see GEMINI_MAX_RETRIES / GEMINI_REQUEST_TIMEOUT_MS.
       maxRetries: trackingContext?.maxRetries ?? GEMINI_MAX_RETRIES,
@@ -886,7 +513,7 @@ export async function generateCoachAnalysis(
         entityId: trackingContext.entityId,
         prompt: prompt,
         text: text,
-        usage: normalizeAiSdkUsage(usage),
+        usage,
         success: true,
         durationMs: Date.now() - startTime
       })
@@ -910,10 +537,6 @@ export async function generateCoachAnalysis(
         entityType: trackingContext.entityType,
         entityId: trackingContext.entityId,
         prompt: prompt,
-        usage: {
-          inputTokens: 0,
-          outputTokens: 0
-        },
         success: false,
         error,
         errorType: classification.type,
@@ -974,6 +597,9 @@ export async function generateStructuredAnalysis<T>(
   if (process.env.MOCK_LLM_RESPONSES === 'true') {
     return loadFlatFileMock<T>(trackingContext?.operation)
   }
+  if (trackingContext) {
+    await assertBelowCostCeiling(trackingContext.userId, trackingContext.operation)
+  }
   const opSettings = await getLlmOperationSettings(
     trackingContext?.userId,
     trackingContext?.operation
@@ -985,8 +611,8 @@ export async function generateStructuredAnalysis<T>(
 
   // Configure thinking based on model version and tier settings
   const providerOptions = trackingContext?.disableThinking
-    ? {}
-    : buildGoogleProviderOptions(modelName, thinkingLevel, thinkingBudget)
+    ? buildNoThinkingOptions(modelName)
+    : buildModelProviderOptions(modelName, thinkingLevel, thinkingBudget)
 
   // Set when a background task runs this call: its deadline also ends the call.
   const taskSignal = getCurrentTaskExecution()?.signal
@@ -994,7 +620,7 @@ export async function generateStructuredAnalysis<T>(
 
   try {
     const { object, usage } = await generateObject({
-      model: google(modelName),
+      model: languageModel(modelName),
       prompt: prompt,
       schema: jsonSchema(schema),
       // CW-328: deliberate policy — see GEMINI_MAX_RETRIES / GEMINI_REQUEST_TIMEOUT_MS.
@@ -1022,7 +648,7 @@ export async function generateStructuredAnalysis<T>(
         entityId: trackingContext.entityId,
         prompt: prompt,
         text: JSON.stringify(object),
-        usage: normalizeAiSdkUsage(usage),
+        usage,
         success: true,
         durationMs: Date.now() - startTime,
         counted: trackingContext.counted
@@ -1058,10 +684,6 @@ export async function generateStructuredAnalysis<T>(
         entityType: trackingContext.entityType,
         entityId: trackingContext.entityId,
         prompt: prompt,
-        usage: {
-          inputTokens: 0,
-          outputTokens: 0
-        },
         success: false,
         error,
         errorType: classification.type,

@@ -117,7 +117,7 @@
   "input_remove_attachment": "Quitar adjunto",
   "input_start_dictation": "Iniciar dictado",
   "input_stop_dictation": "Detener dictado",
-  "input_transcribing": "Gemini está transcribiendo tu nota de voz...",
+  "input_transcribing": "Transcribiendo tu nota de voz...",
   "input_transcription_failed": "Error de transcripción",
   "input_transcription_failed_desc": "No se pudo transcribir tu nota de voz.",
   "input_upload_failed": "Error al subir",

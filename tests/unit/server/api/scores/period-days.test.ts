@@ -22,6 +22,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    userNutritionSettings: { findUnique: vi.fn(async () => null) },
     $queryRaw: queryRaw,
     user: {
       findUnique: vi.fn(async () => ({ id: 'user-1', timezone: 'Pacific/Honolulu' }))

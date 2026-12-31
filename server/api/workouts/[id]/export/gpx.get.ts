@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const workoutRecord = await prisma.workout.findFirst({
+    select: { id: true, title: true, date: true, manuallyEditedFields: true },
     where: {
       id: workoutId,
       user: { email: session.user.email }
@@ -37,7 +38,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
+  const workout = await attachStreamToWorkout(workoutRecord, { fields: ['altitude', 'extrasMeta'] })
 
   if (!workout.streams) {
     throw createError({

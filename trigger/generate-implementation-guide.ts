@@ -1,3 +1,5 @@
+import { loadDietaryRestrictions } from '../server/utils/nutrition/dietary-restrictions'
+import { HEALTH_SAFETY_RULES } from '../server/utils/coach-safety'
 import './init'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
@@ -59,7 +61,7 @@ Title: "${recommendation.title}"
 Description: "${recommendation.description}"
 Priority: ${recommendation.priority}
 Metric: ${recommendation.sourceType} / ${recommendation.metric}
-
+${await loadDietaryRestrictions(userId)}${HEALTH_SAFETY_RULES}
 INSTRUCTIONS:
 Provide a structured guide to help the athlete achieve this recommendation.
 - **Strategy Summary**: A high-level approach (2-3 sentences).

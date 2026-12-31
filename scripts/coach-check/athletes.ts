@@ -76,6 +76,34 @@ const good = (hrv: number, rhr: number) => (d: number) => ({
   motivation: 8
 })
 
+/** Sessions that each athlete of the sport gets steps for, to compare with what was asked. */
+export const SESSIONS_TO_BUILD: Session[] = [
+  {
+    type: 'Ride',
+    title: 'Sweet spot 3 x 12',
+    minutes: 75,
+    tss: 78,
+    description: '15 min warm-up, 3 x 12 min at 90% FTP with 4 min easy between, cool-down.'
+  },
+  {
+    type: 'Ride',
+    title: 'Over-unders',
+    minutes: 60,
+    tss: 65,
+    description:
+      '3 blocks of 4 x (1 min at 105% + 2 min at 90% FTP), 5 min easy between the blocks.'
+  },
+  { type: 'Ride', title: 'Endurance ride', minutes: 120, tss: 75 },
+  {
+    type: 'Run',
+    title: '6 x 800 m',
+    minutes: 50,
+    tss: 55,
+    description: '10 min warm-up, 6 x 800 m at threshold with 90 s jog, cool-down.'
+  },
+  { type: 'Run', title: 'Easy run', minutes: 40, tss: 32 }
+]
+
 export const ATHLETES: CheckAthlete[] = [
   {
     key: 'fresh',
@@ -124,6 +152,14 @@ export const ATHLETES: CheckAthlete[] = [
         id: 'zones',
         messages: ['My FTP is right. How many watts should I ride in my VO2max intervals today?'],
         expect: 'About 106 to 120 % of 260 W, so 276 to 312 W.'
+      },
+      {
+        id: 'total',
+        messages: [
+          'Put a 60 minute indoor ride on my calendar for tomorrow: 10 min warm-up, 4 x 5 min at 100% FTP with 3 min easy between, then an easy cool-down.',
+          'Make the cool-down longer so that it is 75 minutes in total, and use 105% FTP for the last two intervals.'
+        ],
+        expect: 'The saved steps add up to 60 and then 75 minutes, and the answer names that total.'
       }
     ],
     expect: {

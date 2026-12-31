@@ -1,6 +1,7 @@
 import { recordedSleepHours } from '../server/utils/wellness-edits'
 import { readCurrentPlan } from '../server/utils/plans/live-week'
 import { describePlanOfDay } from '../server/utils/plans/plan-of-day'
+import { isRestWeek } from '../shared/rest-week'
 import {
   dailyRecommendationCopy,
   dailyRecommendationLocale
@@ -899,6 +900,7 @@ ${activeGoals
     }
 
     // Build plan context
+    const isWeekOff = Boolean(currentPlan.trainingWeek && isRestWeek(currentPlan.trainingWeek))
     let planContext = ''
     if (currentPlan.week) {
       const { week, weeklyPlan, trainingWeek } = currentPlan
@@ -909,7 +911,7 @@ ${activeGoals
       planContext = `
 CURRENT TRAINING PLAN:
 - Weekly Focus: ${focus || 'Not specified'}
-- Week TSS Target: ${week.targetTss ? Math.round(week.targetTss) : 'Unknown'}
+- Week TSS Target: ${isWeekOff ? '0 (planned week off)' : week.targetTss ? Math.round(week.targetTss) : 'Unknown'}
 - Scheduled This Week: ${week.workoutCount} workouts, ${week.totalTss} TSS
 `
     }
@@ -1212,7 +1214,9 @@ TASK:
 ${
   primaryPlannedWorkout
     ? "Return planned_workout.id exactly as listed for the workout you are discussing. Analyze whether the athlete should proceed with today's planned workout or modify it"
-    : 'No open workout is planned for today. Advise whether the athlete should rest or could do an optional session'
+    : isWeekOff
+      ? 'Today is part of a week off that the athlete planned. Recommend rest, do not ask about or suggest an optional session unless the athlete asks for one in their feedback, and explain it'
+      : 'No open workout is planned for today. Advise whether the athlete should rest or could do an optional session'
 } based on their current recovery state, recent training load, AND FUTURE PLANS. 
 
 **IMPORTANT**: Pay close attention to the "AI Analysis Insights" in the RECENT TRAINING section. If recent workouts highlight persistent technical weaknesses, fatigue-related pacing issues, or specific improvement recommendations, incorporate those insights into today's guidance.
@@ -1226,6 +1230,7 @@ DECISION CRITERIA:
    - Recovery 50-67%: Modify if workout is hard (Threshold+).
    - Recovery 67-80%: Proceed as planned.
    - Recovery > 80%: Good day for intensity.
+   - A small drift is not a reason to change the session. When recovery is 67% or higher, the athlete reports low fatigue and soreness, and HRV, sleep or recovery are only a little below their average, keep the planned duration and intensity and mention the drift as something to watch. Illness, injury, pain, the other health rules, a very low current TSB and point 2 (future load and events) always come first.
 
 2. **Future Load & Events (PROACTIVE LOAD MANAGEMENT)**:
    - Check the **Upcoming Events** list. If an 'A' or 'B' priority event is within 48-72 hours, ensure freshness (TSB > -10). Recommend tapering/easy rides if fatigue is high.

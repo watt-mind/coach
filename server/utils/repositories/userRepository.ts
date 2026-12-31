@@ -212,8 +212,10 @@ export const userRepository = {
       findWorkout({ gt: date }, 'asc'),
       findChange({ gt: date }, 'asc')
     ])
-    if (nextChange?.oldValue && !(nextWorkout && nextWorkout.date < nextChange.date)) {
-      return Math.round(nextChange.oldValue)
+    if (nextChange && !(nextWorkout && nextWorkout.date < nextChange.date)) {
+      // Without an old value it is the first FTP of all, which also counts for the time before it.
+      const known = nextChange.oldValue || nextChange.value
+      if (known) return Math.round(known)
     }
     return nextWorkout?.ftp ?? currentFtp
   },

@@ -466,14 +466,10 @@
   // The last seven days, also when the chosen period is shorter
   const currentWeekTss = computed<number | null>(() => pmcData.value?.summary?.weeklyTSS ?? null)
 
-  const avgWeeklyTss = computed(() => {
-    if (!pmcData.value) return null
-    if (!pmcData.value.data?.length) return 0
-    const data = pmcData.value.data
-    const totalTss = data.reduce((sum: number, d: any) => sum + (d.tss || 0), 0)
-    const numWeeks = data.length / 7
-    return totalTss / (numWeeks || 1)
-  })
+  // Counted from the first record: a chart of all time starts years before a new athlete did
+  const avgWeeklyTss = computed<number | null>(() =>
+    pmcData.value ? (pmcData.value.summary?.avgWeeklyTSS ?? 0) : null
+  )
 
   const hrvTrend = computed(() => {
     const recent = periodWellness.value

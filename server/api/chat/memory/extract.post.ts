@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getServerSession } from '../../../utils/session'
 import { extractMemoryCandidatesFromConversation } from '../../../utils/chat/memory-extraction'
 import { chatService } from '../../../utils/services/chatService'
+import { assertBelowCostCeiling } from '../../../utils/quotas/cost-ceiling'
 import { userMemoryService } from '../../../utils/services/userMemoryService'
 
 export default defineEventHandler(async (event) => {
@@ -18,6 +19,8 @@ export default defineEventHandler(async (event) => {
   if (roomId) {
     await chatService.validateRoomAccess(userId, roomId)
   }
+
+  await assertBelowCostCeiling(userId, 'memory-preview')
 
   const existingMemories = await userMemoryService.listMemories({
     userId,

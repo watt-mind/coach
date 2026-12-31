@@ -6,6 +6,7 @@ import { getUserLocalDate } from './date'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime } from './default-start-time'
 import { disprovesThreshold, THRESHOLD_METRICS } from './detected-thresholds'
+import { scheduleFirstPowerLoads } from './first-power-loads'
 import { isIntervalsEventId } from './intervals'
 import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled,
@@ -33,6 +34,7 @@ import {
 } from './recommendation-inputs'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
 import { recommendationRepository } from './repositories/recommendationRepository'
+import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { pickStartTimeForDay } from './start-time-slots'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
@@ -417,6 +419,7 @@ export async function completeProfileRecommendation(
   displayedGeneratedAt?: string
 ) {
   let ftpApplied = false
+  let profilesBefore: any[] = []
   try {
     // Before the transaction, because recordings are large and other changes wait for its lock.
     const disproved = await isDisproved(userId, recommendationId)
@@ -434,6 +437,9 @@ export async function completeProfileRecommendation(
       }
 
       await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`
+      if (rec.metric === 'FTP' && rec.status !== 'COMPLETED') {
+        profilesBefore = await sportSettingsRepository.getByUserId(userId, tx)
+      }
       const applied = await athleteMetricsService.applyThresholdRecommendation(rec, tx)
       if (disproved && rec.status !== 'COMPLETED') {
         throw new ThresholdConflictError(
@@ -463,7 +469,11 @@ export async function completeProfileRecommendation(
   }
 
   // After the commit, because the plans are calculated from the stored FTP.
-  if (ftpApplied) await athleteMetricsService.updateFuelingPlans(userId, true)
+  if (ftpApplied) {
+    const profiles = await sportSettingsRepository.getByUserId(userId)
+    await scheduleFirstPowerLoads(userId, profilesBefore, profiles)
+    await athleteMetricsService.updateFuelingPlans(userId, true)
+  }
 
   return {
     success: true,

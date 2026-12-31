@@ -1,4 +1,5 @@
 import { adaptiveSport } from './adaptive-sports'
+import type { CourseLeg, RaceCourse } from './race-course'
 import { isWholeSession, raceFormat, sportFamily } from './sport-family'
 
 /** The fixed formulas behind the race plan of an event: finish time, pacing, fueling, race week. */
@@ -130,6 +131,9 @@ export interface RacePlan {
   power: RacePower | null
   /** The only thing missing for `power` is how long the race takes. */
   powerNeedsDuration: boolean
+  /** What a GPX file of the course would be used for; null when the race has no use for one. */
+  courseLeg: CourseLeg | null
+  course: RaceCourse | null
   fueling: RaceFueling | null
   /** False when the athlete turned nutrition tracking off. */
   hasNutrition: boolean
@@ -303,7 +307,7 @@ export function raceTarget(
 }
 
 /** A controlled start, the race pace, and a little faster at the end. */
-function sectionShape(distanceM: number) {
+export function sectionShape(distanceM: number) {
   if (distanceM <= 12000) return { ends: [0.2, 0.8], factors: [1.01, 1, 0.99] }
   if (distanceM <= 30000) return { ends: [0.15, 0.75], factors: [1.015, 1, 0.99] }
   return { ends: [0.12, 0.71], factors: [1.01, 1, 1] }
@@ -459,6 +463,10 @@ export function steadyBikeShare(
   return sport === 'TRIATHLON' ? (BIKE_SHARE[format ?? ''] ?? null) : null
 }
 
+/** The riding time of a race; for a bike leg an estimate. */
+export const bikeLegSeconds = (raceSec: number, bikeShare: number) =>
+  bikeShare < 1 ? roundTo(raceSec * bikeShare, 300) : raceSec
+
 /** Null for more hours than there is a guideline for. */
 export function racePower(options: {
   raceSec: number
@@ -472,7 +480,7 @@ export function racePower(options: {
 }): RacePower | null {
   const { bikeShare, ftp, longestRideSec } = options
   const isLeg = bikeShare < 1
-  const seconds = isLeg ? roundTo(options.raceSec * bikeShare, 300) : options.raceSec
+  const seconds = bikeLegSeconds(options.raceSec, bikeShare)
   const intensity = rideIntensity(seconds)
   if (!intensity) return null
   const { low, high } = intensity

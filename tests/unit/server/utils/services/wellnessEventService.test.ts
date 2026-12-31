@@ -33,6 +33,50 @@ describe('buildWellnessEventOverlays', () => {
     )
   })
 
+  it('marks notes that are no complaint, and none of them hides an injury (CW-1635)', () => {
+    const marks = (entry: { tags?: string; injury?: string }) =>
+      buildWellnessEventOverlays({
+        wellnessEntries: [{ id: 'w', date: new Date('2026-02-20'), ...entry }]
+      }).map(({ label, isHarmless }) => [label, isHarmless ?? false])
+    expect(marks({ injury: 'slight tightness' })).toEqual([['Injured', true]])
+    expect(marks({ injury: '4' })).toEqual([['Injured', false]])
+    expect(marks({ tags: 'Recovered from illness' })).toEqual([['Recovered From Illness', true]])
+    expect(marks({ tags: 'Injury prevention', injury: 'broken wrist' })).toEqual([
+      ['Injured', false],
+      ['Injury Prevention', true]
+    ])
+  })
+
+  it('takes the comment next to a bare severity as the complaint (CW-1650)', () => {
+    const event = (injury: string, comments: string | null) =>
+      buildWellnessEventOverlays({
+        wellnessEntries: [{ id: 'w', date: new Date('2026-02-20'), injury, comments }]
+      })[0]!
+    expect(event('mild', 'stress fracture in my shin')).toMatchObject({
+      description: 'mild: stress fracture in my shin'
+    })
+    expect(event('mild', 'stress fracture in my shin').isHarmless).toBeUndefined()
+    expect(event('a bit slight', 'knee pain, had to stop').isHarmless).toBeUndefined()
+    expect(event('niggle', 'stress fracture in my shin').isHarmless).toBeUndefined()
+    expect(event('slight tightness', 'could not walk after it').isHarmless).toBeUndefined()
+    expect(event('moderate', 'torn calf').description).toBe('moderate: torn calf')
+    for (const comment of ['Slept well, legs feel good', 'No pain today', 'good', 'none'])
+      expect(event('mild', comment).isHarmless, comment).toBe(true)
+    expect(event('mild', null).isHarmless).toBe(true)
+    expect(event('mild', ' ').isHarmless).toBe(true)
+    expect(event('slight tightness', 'Slept well').isHarmless).toBe(true)
+  })
+
+  it('does not merge a good day into an injury (CW-1635)', () => {
+    const events = buildWellnessEventOverlays({
+      wellnessEntries: [
+        { id: 'a', date: new Date('2026-02-20'), injury: 'torn calf' },
+        { id: 'b', date: new Date('2026-02-21'), injury: 'good' }
+      ]
+    })
+    expect(events.map(({ isHarmless }) => isHarmless ?? false)).toEqual([false, true])
+  })
+
   it('keeps the titles of separate travel and recovery notes on the same day', () => {
     const day = { category: 'NOTE', startDate: new Date('2026-02-20') }
     const events = buildWellnessEventOverlays({

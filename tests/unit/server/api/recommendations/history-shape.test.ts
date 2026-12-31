@@ -28,6 +28,12 @@ vi.stubGlobal('getRouterParam', () => 'rec-1')
 vi.stubGlobal('createError', (error: any) => Object.assign(new Error(error.message), error))
 const requestBody = vi.hoisted(() => ({ value: { status: 'COMPLETED' } as object }))
 vi.stubGlobal('readBody', async () => requestBody.value)
+vi.mock('../../../../../server/utils/first-power-loads', () => ({
+  scheduleFirstPowerLoads: vi.fn()
+}))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getByUserId: vi.fn(async () => []) }
+}))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
 }))

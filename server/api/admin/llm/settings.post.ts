@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { defineEventHandler, createError, readBody } from 'h3'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { getModelProvider } from '../../../utils/ai-config'
+import { isModelConfigured } from '../../../utils/ai-models'
 import { refreshLlmSettingsCache } from '../../../utils/ai-operation-settings'
 
 const nullableInt = z.union([z.null(), z.coerce.number().int().min(0)]).optional()
@@ -45,6 +47,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid LLM settings payload' })
   }
   const body = parsed.data
+
+  // Such a setting would do nothing: every call would stay on Gemini.
+  const modelId = 'modelId' in body ? body.modelId : null
+  if (modelId && getModelProvider(modelId) === 'azure' && !isModelConfigured(modelId)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `${modelId} needs AZURE_RESOURCE_NAME and AZURE_API_KEY on the server`
+    })
+  }
 
   try {
     if (body.action === 'update_level') {

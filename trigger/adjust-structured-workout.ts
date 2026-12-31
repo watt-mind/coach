@@ -1,3 +1,6 @@
+import { isConcerningNote } from '../server/utils/checkin-concerns'
+import { namesInjury } from '../server/utils/injury-notes'
+import { ADJUSTED_SESSION_SAFETY_RULES } from '../server/utils/coach-safety'
 import {
   findAdjustedHandSetLoad,
   isTemplateSessionEdited,
@@ -81,7 +84,8 @@ import {
 import { strengthWorkoutStructureSchema } from './utils/structure-generation-schemas'
 import {
   assertRenderableStructure,
-  hasValidRepeatBlockRecovery
+  hasValidRepeatBlockRecovery,
+  type ThresholdRefs
 } from '../server/utils/structured-workout-validation'
 import {
   computeStructuredWorkoutMetrics,
@@ -288,7 +292,7 @@ const workoutStructureSchema = {
             minimum: 1,
             maximum: 50,
             description:
-              'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps.'
+              'Number of times to repeat these steps (for loops). Note: repeat blocks MUST contain non-zero recovery/rest steps between work steps, over-unders by time excepted.'
           },
           ...workoutStepProperties
         },
@@ -593,11 +597,16 @@ function validateStructuredCoverage(params: {
   actualDurationSec: number
   steps: any[]
   workout: any
-  thresholdPace?: number
+  refs: ThresholdRefs
+  /** An athlete in pain gets an easy session, whatever the title says. */
+  isEased?: boolean
 }) {
-  const { plannedDurationSec, actualDurationSec, steps, workout, thresholdPace } = params
+  const { plannedDurationSec, actualDurationSec, steps, workout, refs, isEased } = params
 
-  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, { thresholdPace })
+  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, {
+    thresholdPace: refs.thresholdPace,
+    refs
+  })
   if (!repeatRecoveryCheck.valid) {
     return repeatRecoveryCheck
   }
@@ -625,7 +634,7 @@ function validateStructuredCoverage(params: {
   }
 
   // Strength sessions have no interval steps, whatever their title says.
-  if (!isStrengthWorkoutType(workout.type) && prescribesRepeatedWork(workout)) {
+  if (!isEased && !isStrengthWorkoutType(workout.type) && prescribesRepeatedWork(workout)) {
     const workBlocks = countWorkBlocks(steps)
     const repeated = hasRepeatBlock(steps)
     if (!repeated && workBlocks < 3) {
@@ -980,7 +989,7 @@ ${zoneDefinitions}
 
 ${targetingBlock}
 
-${recentWorkoutsSummary ? `RECENT WORKOUTS (brief):\n${recentWorkoutsSummary}\n` : ''}`
+${recentWorkoutsSummary ? `RECENT WORKOUTS (brief):\n${recentWorkoutsSummary}\n` : ''}${ADJUSTED_SESSION_SAFETY_RULES}`
 
     const draftPrompt = `Adjust this structured ${workout.type} workout plan using the compact planning format.
 
@@ -1024,7 +1033,9 @@ OUTPUT JSON matching the schema.`
         extraInstructions: [
           params.extraInstructions,
           `USER FEEDBACK / ADJUSTMENTS:\n"${feedback}"`,
-          currentPrescription
+          currentPrescription,
+          targetingBlock,
+          ADJUSTED_SESSION_SAFETY_RULES
         ]
           .filter(Boolean)
           .join('\n\n')
@@ -1219,10 +1230,11 @@ OUTPUT JSON matching the schema.`
           : { durationSec: 0, tss: 0, workIntensity: null }
       const validationDurationSec = totals.duration + validationStrengthMetrics.durationSec
       const coverageValidation = validateStructuredCoverage({
+        isEased: namesInjury(feedback) || isConcerningNote(feedback ?? ''),
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],
-        thresholdPace,
+        refs: metricRefs(),
         workout
       })
       console.log('[AdjustStructuredWorkout] Coverage validation result', {

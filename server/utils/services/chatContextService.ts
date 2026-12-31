@@ -16,6 +16,7 @@ import {
   RACE_SELECT
 } from '../event-schedule'
 import { HEALTH_SAFETY_RULES } from '../coach-safety'
+import { formatDietaryRestrictions } from '../nutrition/dietary-restrictions'
 import { nutritionSettingsRepository } from '../repositories/nutritionSettingsRepository'
 import { prisma } from '../db'
 import { readCurrentPlan } from '../plans/live-week'
@@ -480,17 +481,8 @@ export async function buildAthleteContext(
     }
 
     // Whether or not nutrition is tracked: the coach also names food when it is not asked for it.
-    const diet = [
-      ['Food allergies', nutritionSettings?.foodAllergies],
-      ['Food intolerances', nutritionSettings?.foodIntolerances],
-      ['Diet', nutritionSettings?.dietaryProfile],
-      ['Does not eat', nutritionSettings?.lifestyleExclusions]
-    ].flatMap(([label, values]) =>
-      values?.length ? [`- ${label}: ${[values].flat().join(', ')}`] : []
-    )
-    if (diet.length > 0) {
-      athleteContext += `\n### Dietary Restrictions (never suggest food against these)\n${diet.join('\n')}\n`
-    }
+    // Whether or not nutrition is tracked: the coach also names food when it is not asked for it.
+    athleteContext += formatDietaryRestrictions(nutritionSettings)
 
     const scores: string[] = []
     if (userProfile.currentFitnessScore)

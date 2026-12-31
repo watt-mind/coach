@@ -70,6 +70,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const workoutRecord = await prisma.workout.findFirst({
+    select: { id: true, date: true, type: true, source: true, ftp: true },
     where: {
       id: workoutId,
       userId: user.id
@@ -83,7 +84,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
+  const workout = await attachStreamToWorkout(workoutRecord, { series: ['time', 'watts'] })
 
   // Check if workout has power data
   if (!workout.streams?.watts) {

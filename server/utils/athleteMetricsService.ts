@@ -12,6 +12,7 @@ import {
 } from './threshold-target'
 import { indoorFtpFor, isIndoorRide } from '../../shared/indoor-ftp'
 import { findSportProfile, thresholdProfile } from '../../shared/sport-family'
+import { scheduleFirstPowerLoads } from './first-power-loads'
 import { canDetectFtp } from './workout-ftp'
 import { calculatePowerZones, calculateHrZones } from './zones'
 import { resolveZoneConfiguration, resolveZonesForUpdate } from './sport-zone-update'
@@ -147,6 +148,8 @@ export const athleteMetricsService = {
       select: { ftp: true, lthr: true, maxHr: true }
     })
 
+    const profilesBefore = metrics.ftp ? await sportSettingsRepository.getByUserId(userId) : null
+
     const updateUser = async (): Promise<User> => {
       if (Object.keys(userUpdateData).length === 0) return user
       const isSyncedWeight = weightUpdateSource === 'sync' && userUpdateData.weight !== undefined
@@ -253,6 +256,11 @@ export const athleteMetricsService = {
         where: { id: defaultProfile.id },
         data: defaultUpdateData
       })
+    }
+
+    if (profilesBefore) {
+      const profiles = await sportSettingsRepository.getByUserId(userId)
+      await scheduleFirstPowerLoads(userId, profilesBefore, profiles)
     }
 
     // 5. Weight History
@@ -375,6 +383,7 @@ export const athleteMetricsService = {
         console.error('[MetricsService] Failed to read the saved sport settings:', error)
         return before
       })
+      await scheduleFirstPowerLoads(userId, before, after)
       if (hasOtherIndoorFtp(before, after)) await this.updateFuelingPlans(userId, true)
     }
   },
@@ -449,6 +458,7 @@ export const athleteMetricsService = {
     if (defaultFtp) await this.syncGoalProgress(userId, { ftp: defaultFtp })
     // Indoor rides are fueled with the indoor FTP
     const current = await sportSettingsRepository.getByUserId(userId)
+    await scheduleFirstPowerLoads(userId, stored, current)
     if (defaultFtp !== undefined || hasOtherIndoorFtp(stored, current)) {
       await this.updateFuelingPlans(userId, true)
     }

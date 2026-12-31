@@ -1,4 +1,5 @@
 import { createError, setHeader, type H3Event } from 'h3'
+import { isCeilingError } from './cost-ceiling'
 import { checkQuota, type QuotaCheckOptions } from './engine'
 import { quotaFeatureCode } from './registry'
 import type { QuotaStatus } from '~~/app/types/quotas'
@@ -63,7 +64,7 @@ export async function assertQuotaAllowed(
       throw createError({
         statusCode: 429,
         statusMessage: error.statusMessage || error.message || quotaMessage,
-        message: quotaMessage || error.message || 'Quota exceeded.',
+        message: (!isCeilingError(error) && quotaMessage) || error.message || 'Quota exceeded.',
         data: error.data
       })
     }

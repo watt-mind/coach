@@ -93,9 +93,9 @@ async function pushRead(userId: string, read: { id: string } | { all: true }) {
 /**
  * Marks all notifications as read for a user.
  */
-export async function markAllNotificationsAsRead(userId: string) {
+export async function markAllNotificationsAsRead(userId: string, exceptId?: string) {
   const result = await prisma.userNotification.updateMany({
-    where: { userId, read: false },
+    where: { userId, read: false, ...(exceptId ? { id: { not: exceptId } } : {}) },
     data: { read: true }
   })
   if (result.count > 0) await pushRead(userId, { all: true })

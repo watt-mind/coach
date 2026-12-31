@@ -61,11 +61,7 @@ import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { withFuelingPlanLock } from '../nutrition/fueling-plan-lock'
 import { eatingDateKey, loggedAtOnDay } from '../nutrition/eating-day'
 import { loadRaceSessions, markRaces } from '../nutrition/race-sessions'
-import {
-  creditedWindowOfItem,
-  foodOfPlannedMeal,
-  tickedOffBefore
-} from '../nutrition/logged-window'
+import { creditedWindowOfItem, foodOfPlannedMeal, carbsTickedOff } from '../nutrition/logged-window'
 import {
   CARB_LOADING_DAYS,
   carbsToLoadAhead,
@@ -1272,7 +1268,15 @@ export const metabolicService = {
           inferredTargetFromWindows
       )
     )
-    const dayRemainingCarbs = Math.max(0, dayTargetCarbs - dayActualCarbs)
+    // Meals that were only ticked off were eaten too.
+    const tickedOffCarbs = carbsTickedOff(
+      planMeals.filter((pm) => formatDateUTC(pm.date) === dateKey),
+      (pm) => windows.find((w) => this.matchPlanMealToWindow(pm, w, timezone, windows)),
+      loggedItems,
+      windows,
+      nearbyWindows
+    )
+    const dayRemainingCarbs = Math.max(0, dayTargetCarbs - dayActualCarbs - tickedOffCarbs)
 
     const progressOf = (
       w: any,
@@ -1295,7 +1299,6 @@ export const metabolicService = {
       // or, when it was only ticked off, through the meal itself.
       const mealJson = lockedMeal?.mealJson as any
       const isEaten = lockedMeal?.status === 'DONE'
-      const isLogged = Boolean(lockedMeal?.actualNutritionItemId || mealJson?.isLogged)
       const mealCarbs = lockedMeal ? mealJson.totals.carbs : 0
       // Of a meal that was eaten in part, the rest is still planned. A ticked off meal may have
       // been logged too.
@@ -1307,10 +1310,13 @@ export const metabolicService = {
       )
       const plannedCarbs = isEaten ? 0 : Math.max(0, mealCarbs - eatenCarbs)
       // Also of meals that were ticked off before another one took their place.
-      const tickedOffCarbs =
-        (isEaten && !isLogged ? Math.max(0, mealCarbs - eatenCarbs) : 0) +
-        savedMeals.reduce((sum, pm) => sum + tickedOffBefore(pm, foodOf(pm)), 0)
-
+      const tickedOffCarbs = carbsTickedOff(
+        savedMeals,
+        () => w,
+        loggedItems,
+        day.windows,
+        nearbyWindows
+      )
       // What a meal chosen now has to cover: the saved one does not count, as it would be replaced.
       const rawOpenCarbs = Math.max(0, targetCarbs - actualCarbs - tickedOffCarbs)
       const rawUnmetCarbs = Math.max(0, rawOpenCarbs - plannedCarbs)
@@ -1402,8 +1408,18 @@ export const metabolicService = {
           const meals: any[] = dayPlan?.meals ?? []
           if (meals.length > 0) markMeal ??= await loadMealMarker(userId)
           const goal = day.nutrition?.carbsGoal
+          const tickedOff = carbsTickedOff(
+            meals.filter((pm) => formatDateUTC(pm.date) === formatDateUTC(day.date)),
+            (pm) =>
+              day.windows.find((w) => this.matchPlanMealToWindow(pm, w, timezone, day.windows)),
+            loggedItems,
+            day.windows,
+            nearbyWindows
+          )
           const remainingCarbs =
-            goal == null ? Infinity : Math.max(0, goal - Number(day.nutrition.carbs || 0))
+            goal == null
+              ? Infinity
+              : Math.max(0, goal - Number(day.nutrition.carbs || 0) - tickedOff)
           return day.reaching.map((w) => ({
             ...progressOf(w, { ...day, meals, remainingCarbs }),
             // The day it is planned with, as in the weekly plan
