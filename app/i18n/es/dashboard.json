@@ -953,5 +953,7 @@
   "ai_permission_before": "Tu permiso anterior solo incluía a Google. Si no lo permites, tu coaching seguirá usando solo Google.",
   "ai_permission_allow": "Permitir",
   "ai_permission_later": "Ahora no",
-  "ai_permission_failed": "No se pudo guardar tu elección. Inténtalo de nuevo."
+  "ai_permission_failed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
+  "ai_permission_withdraw": "Puedes retirar este permiso en cualquier momento en la app móvil: Más > Ajustes > Compartir datos con la IA.",
+  "ai_permission_saved": "Permiso de IA concedido"
 }

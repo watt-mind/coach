@@ -953,5 +953,7 @@
   "ai_permission_before": "你之前的许可仅涵盖 Google。如果你不允许，训练指导将继续只使用 Google。",
   "ai_permission_allow": "允许",
   "ai_permission_later": "暂不",
-  "ai_permission_failed": "无法保存你的选择，请重试。"
+  "ai_permission_failed": "无法保存你的选择，请重试。",
+  "ai_permission_withdraw": "你可以随时在移动应用中撤回此许可：更多 > 设置 > AI 数据共享。",
+  "ai_permission_saved": "已允许使用 AI"
 }

@@ -56,6 +56,7 @@
         body: { granted: true, version: AI_CONSENT_VERSION }
       })
       shown.value = false
+      toast.add({ title: t.value('ai_permission_saved'), color: 'success' })
     } catch {
       toast.add({ title: t.value('ai_permission_failed'), color: 'error' })
     } finally {
@@ -79,7 +80,7 @@
       <li v-for="item in SHARED_DATA" :key="item">{{ t(`ai_permission_data_${item}`) }}</li>
     </ul>
     <p>{{ t('ai_permission_purpose') }}</p>
-    <p>{{ t('ai_permission_before') }}</p>
+    <p>{{ t('ai_permission_before') }} {{ t('ai_permission_withdraw') }}</p>
     <div class="flex flex-wrap items-center gap-2">
       <UButton :label="t('ai_permission_allow')" :loading="saving" @click="allow" />
       <UButton

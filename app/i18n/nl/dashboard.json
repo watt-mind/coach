@@ -953,5 +953,7 @@
   "ai_permission_before": "Je vorige toestemming gold alleen voor Google. Als je dit niet toestaat, blijft je coaching alleen Google gebruiken.",
   "ai_permission_allow": "Toestaan",
   "ai_permission_later": "Niet nu",
-  "ai_permission_failed": "Je keuze kon niet worden opgeslagen. Probeer het opnieuw."
+  "ai_permission_failed": "Je keuze kon niet worden opgeslagen. Probeer het opnieuw.",
+  "ai_permission_withdraw": "Je kunt deze toestemming altijd intrekken in de mobiele app: Meer > Instellingen > AI-gegevensdeling.",
+  "ai_permission_saved": "AI-toestemming gegeven"
 }

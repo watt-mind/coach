@@ -953,5 +953,7 @@
   "ai_permission_before": "Deine bisherige Erlaubnis galt nur für Google. Wenn du nicht zustimmst, nutzt dein Coaching weiterhin nur Google.",
   "ai_permission_allow": "Erlauben",
   "ai_permission_later": "Jetzt nicht",
-  "ai_permission_failed": "Deine Auswahl konnte nicht gespeichert werden. Bitte versuche es noch einmal."
+  "ai_permission_failed": "Deine Auswahl konnte nicht gespeichert werden. Bitte versuche es noch einmal.",
+  "ai_permission_withdraw": "Du kannst diese Erlaubnis jederzeit in der mobilen App widerrufen: Mehr > Einstellungen > KI-Datenweitergabe.",
+  "ai_permission_saved": "KI-Erlaubnis erteilt"
 }

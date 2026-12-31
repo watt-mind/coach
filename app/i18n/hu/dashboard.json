@@ -953,5 +953,7 @@
   "ai_permission_before": "A korábbi engedélyed csak a Google-re vonatkozott. Ha ezt nem engedélyezed, az edződ továbbra is csak a Google-t használja.",
   "ai_permission_allow": "Engedélyezés",
   "ai_permission_later": "Most nem",
-  "ai_permission_failed": "A választásodat nem sikerült menteni. Próbáld újra."
+  "ai_permission_failed": "A választásodat nem sikerült menteni. Próbáld újra.",
+  "ai_permission_withdraw": "Ezt az engedélyt bármikor visszavonhatod a mobilalkalmazásban: Több > Beállítások > AI-adatmegosztás.",
+  "ai_permission_saved": "AI-engedély megadva"
 }

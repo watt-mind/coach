@@ -953,5 +953,7 @@
   "ai_permission_before": "Your last permission covered Google only. If you don’t allow this, your coaching keeps using Google only.",
   "ai_permission_allow": "Allow",
   "ai_permission_later": "Not now",
-  "ai_permission_failed": "Your choice could not be saved. Please try again."
+  "ai_permission_failed": "Your choice could not be saved. Please try again.",
+  "ai_permission_withdraw": "You can withdraw this permission at any time in the mobile app: More > Settings > AI data sharing.",
+  "ai_permission_saved": "AI permission given"
 }

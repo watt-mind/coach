@@ -953,5 +953,7 @@
   "ai_permission_before": "以前の許可はGoogleのみが対象でした。許可しない場合、コーチングでは引き続きGoogleのみを使用します。",
   "ai_permission_allow": "許可する",
   "ai_permission_later": "今はしない",
-  "ai_permission_failed": "選択を保存できませんでした。もう一度お試しください。"
+  "ai_permission_failed": "選択を保存できませんでした。もう一度お試しください。",
+  "ai_permission_withdraw": "この許可は、モバイルアプリ（その他 > 設定 > AIデータ共有）でいつでも取り消せます。",
+  "ai_permission_saved": "AIの利用を許可しました"
 }

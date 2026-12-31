@@ -953,5 +953,7 @@
   "ai_permission_before": "Il tuo consenso precedente riguardava solo Google. Se non lo consenti, il tuo coaching continuerà a usare solo Google.",
   "ai_permission_allow": "Consenti",
   "ai_permission_later": "Non ora",
-  "ai_permission_failed": "Non è stato possibile salvare la tua scelta. Riprova."
+  "ai_permission_failed": "Non è stato possibile salvare la tua scelta. Riprova.",
+  "ai_permission_withdraw": "Puoi revocare questo consenso in qualsiasi momento nell’app mobile: Altro > Impostazioni > Condivisione dati con l’IA.",
+  "ai_permission_saved": "Autorizzazione IA concessa"
 }
