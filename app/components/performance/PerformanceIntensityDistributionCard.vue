@@ -52,20 +52,14 @@
 
   defineEmits(['settings'])
 
-  const { data, pending, error, refresh } = (useFetch as any)('/api/analytics/weekly-zones', {
-    server: false,
-    lazy: true,
-    query: computed(() => ({
-      weeks: period.value,
-      sport: props.sport,
-      tags: joinTagQuery(props.tags)
-    }))
-  }) as {
-    data: Ref<WeeklyZonesResponse | null>
-    pending: Ref<boolean>
-    error: Ref<unknown>
-    refresh: () => Promise<void>
-  }
+  const fetchPage = usePageFetch()
+  const { data, pending, error, refresh } = usePageData<any>(
+    () => `weekly-zones:${period.value}:${props.sport}:${joinTagQuery(props.tags)}`,
+    () =>
+      fetchPage('/api/analytics/weekly-zones', {
+        query: { weeks: period.value, sport: props.sport, tags: joinTagQuery(props.tags) }
+      })
+  )
 
   const zoneType = ref<'power' | 'hr' | null>(null)
 
@@ -74,10 +68,15 @@
   const easyShare = computed(() => {
     const types = zoneType.value ? [zoneType.value] : (['power', 'hr'] as const)
     for (const type of types) {
-      const zones = (data.value?.weeks ?? []).map((week) => week[`${type}Zones`])
-      const total = zones.flat().reduce((sum, value) => sum + value, 0)
+      const zones = (data.value?.weeks ?? []).map(
+        (week: Record<string, any>): number[] => week[`${type}Zones`]
+      )
+      const total = zones.flat().reduce((sum: number, value: number) => sum + value, 0)
       if (!total) continue
-      const easy = zones.reduce((sum, week) => sum + (week[0] || 0) + (week[1] || 0), 0)
+      const easy = zones.reduce(
+        (sum: number, week: number[]) => sum + (week[0] || 0) + (week[1] || 0),
+        0
+      )
       return Math.round((easy / total) * 100)
     }
     return null

@@ -448,9 +448,8 @@
   const route = useRoute()
   const { formatDuration } = useFormat()
 
-  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
-  const requestFetch = useRequestFetch() as any
-  const { data, pending } = (await useAsyncData(
+  const requestFetch = usePageFetch()
+  const { data, pending } = (await usePageData(
     () => `library-plan-architect-${route.params.id}`,
     () => requestFetch(`/api/library/plans/${route.params.id}/architect`)
   )) as any

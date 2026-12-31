@@ -1,5 +1,6 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import DailyCheckinModal from '../../../../app/components/dashboard/DailyCheckinModal.vue'
@@ -11,13 +12,6 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 mockNuxtImport('useAuth', () => () => ({ data: ref({ user: { id: 'coach', timezone: 'UTC' } }) }))
-mockNuxtImport('useFetch', () => () => ({
-  data: ref([
-    { kind: 'wellness', id: 'reading', startAt: '2026-08-01', endAt: '2026-08-01' },
-    { kind: 'journey_event', id: 'before', startAt: '2026-07-31T09:00:00Z' },
-    { kind: 'journey_event', id: 'after', startAt: '2026-07-31T11:00:00Z' }
-  ])
-}))
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
@@ -53,6 +47,14 @@ it('uses the athlete’s day for wellness staleness and the zone for profile tim
 })
 
 it('filters recovery records by calendar day and timed events by the athlete’s midnight', async () => {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn().mockResolvedValue([
+      { kind: 'wellness', id: 'reading', startAt: '2026-08-01', endAt: '2026-08-01' },
+      { kind: 'journey_event', id: 'before', startAt: '2026-07-31T09:00:00Z' },
+      { kind: 'journey_event', id: 'after', startAt: '2026-07-31T11:00:00Z' }
+    ])
+  )
   const wrapper = await mountSuspended(
     defineComponent({
       setup() {
@@ -61,6 +63,7 @@ it('filters recovery records by calendar day and timed events by the athlete’s
       }
     })
   )
+  await flushPromises()
   expect(wrapper.text()).toBe('reading,after')
   wrapper.unmount()
 })

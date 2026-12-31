@@ -167,13 +167,16 @@ it('takes no wellness entries while the logs are saved', async () => {
 describe('AI settings', () => {
   it('saves once at a time and tells the app that nutrition is on', async () => {
     let finish!: (value: unknown) => void
-    const fetchMock = vi.fn(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        })
-    )
-    vi.stubGlobal('$fetch', fetchMock)
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          })
+      )
+      .mockResolvedValue({})
+    vi.stubGlobal('$fetch', async () => ({}))
     const userStore = useUserStore()
     userStore.user = { nutritionTrackingEnabled: false } as any
     const page = await mountSuspended(AiSettingsPage, {
@@ -181,6 +184,7 @@ describe('AI settings', () => {
       global: { stubs: { UCard: true, ClientOnly: true } }
     })
     const vm = page.vm as any
+    vi.stubGlobal('$fetch', fetchMock)
     const first = vm.saveAiSettings({ nutritionTrackingEnabled: true })
     await vm.saveAiSettings({ nickname: 'Sam' })
     expect(fetchMock).toHaveBeenCalledTimes(1)

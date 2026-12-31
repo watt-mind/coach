@@ -8,14 +8,18 @@ import AiQuotas from '../../../../../app/components/settings/AiQuotas.vue'
 
 const state = vi.hoisted(() => ({ tier: 'FREE', effectiveTier: 'SUPPORTER', isTrialActive: true }))
 
-mockNuxtImport('useFetch', () => () => ({
-  data: ref({
-    ...state,
-    trialEndsAt: new Date(Date.now() + 86_400_000).toISOString(),
-    quotas: []
-  }),
-  pending: ref(false)
-}))
+mockNuxtImport('usePageData', () => () => {
+  const answer = {
+    data: ref({
+      ...state,
+      trialEndsAt: new Date(Date.now() + 86_400_000).toISOString(),
+      quotas: []
+    }),
+    pending: ref(false),
+    error: ref(null)
+  }
+  return Object.assign(Promise.resolve(answer), answer) as any
+})
 vi.mock('@tolgee/vue', async (importOriginal) => {
   const t = (key: string) => key
   return {

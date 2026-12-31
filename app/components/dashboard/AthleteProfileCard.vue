@@ -1015,9 +1015,9 @@
   const pmcLoading = computed(() =>
     hasProvidedPmc.value ? Boolean(props.pmcLoading) : localPmcLoading.value
   )
-  const ftpHistory = ref<any[]>([])
-  const wellnessHistory = ref<any[]>([])
-  const weightHistory = ref<any[]>([])
+  const ftpHistory = usePageState<any[]>('today:ftpHistory', () => [])
+  const wellnessHistory = usePageState<any[]>('today:wellnessHistory', () => [])
+  const weightHistory = usePageState<any[]>('today:weightHistory', () => [])
   const localUpcomingEvents = ref<any[]>([])
   const hasProvidedEvents = computed(() => props.events !== undefined)
   const { today: localToday } = useLocalDay()
@@ -1094,6 +1094,7 @@
   )
   const needsUpcomingEvents = computed(() => Boolean(settings.value.upcomingEvents?.enabled))
 
+  const fetchPage = usePageFetch()
   async function fetchHistoryData() {
     const shouldFetchPmc = needsTrainingLoad.value && !hasProvidedPmc.value
     const shouldFetchEvents = needsUpcomingEvents.value && !hasProvidedEvents.value
@@ -1114,17 +1115,17 @@
             }).catch(() => null)
           : Promise.resolve(localPmcData.value),
         needsFtpHistory.value
-          ? ($fetch as any)('/api/performance/ftp-evolution', {
+          ? fetchPage('/api/performance/ftp-evolution', {
               query: { includeEstimates: 'false' }
             }).catch(() => [])
           : Promise.resolve(null),
         needsWellnessHistory.value
-          ? ($fetch as any)(`/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`).catch(
+          ? fetchPage(`/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`).catch(
               () => []
             )
           : Promise.resolve(null),
         needsWeightHistory.value
-          ? ($fetch as any)('/api/performance/weight-evolution').catch(() => [])
+          ? fetchPage('/api/performance/weight-evolution').catch(() => [])
           : Promise.resolve(null),
         shouldFetchEvents ? ($fetch as any)('/api/events').catch(() => []) : Promise.resolve(null)
       ])
@@ -1270,15 +1271,23 @@
       : null
   )
 
-  watch(
-    historyFetchKey,
-    (key) => {
-      if (key) {
-        void fetchHistoryData()
-      }
-    },
-    { immediate: true }
-  )
+  // The server loads them for the first page
+  const historyDelivered = usePageState<string | null>('today:history', () => null)
+  if (import.meta.server) {
+    onServerPrefetch(async () => {
+      if (!historyFetchKey.value) return
+      await fetchHistoryData()
+      historyDelivered.value = historyFetchKey.value
+    })
+  } else {
+    if (historyFetchKey.value && historyDelivered.value !== historyFetchKey.value) {
+      void fetchHistoryData()
+    }
+    historyDelivered.value = null
+    watch(historyFetchKey, (key) => {
+      if (key) void fetchHistoryData()
+    })
+  }
 
   watch(
     [isOnboarded, showHydrationSection],

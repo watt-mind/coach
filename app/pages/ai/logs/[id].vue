@@ -198,7 +198,6 @@
   const { t } = useTranslate('common')
 
   const route = useRoute()
-  const loading = ref(true)
 
   definePageMeta({
     middleware: 'auth'
@@ -232,20 +231,11 @@
 
   const id = computed(() => route.params.id as string)
 
-  const { data } = (await useAsyncData<LlmUsage>(
-    `llm-usage-${id.value}`,
-    () => ($fetch as any)(`/api/analytics/llm-usage/${id.value}`),
-    {
-      lazy: true,
-      server: false
-    }
-  )) as any
-
-  watchEffect(() => {
-    if (data.value !== undefined) {
-      loading.value = false
-    }
-  })
+  const fetchPage = usePageFetch()
+  const { data, pending: loading } = await usePageData<LlmUsage>(
+    () => `llm-usage-${id.value}`,
+    () => fetchPage(`/api/analytics/llm-usage/${id.value}`)
+  )
 
   const { formatDateTime } = useFormat()
   const formatDate = (date: string) => formatDateTime(date, 'PPpp')

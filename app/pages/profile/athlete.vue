@@ -11,9 +11,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-1 sm:gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
             <UButton
               v-if="profile && profile.status === 'COMPLETED'"
               :aria-label="t('athlete_share')"

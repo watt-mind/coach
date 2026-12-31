@@ -7,7 +7,7 @@
             {{ t('nutrition_fueling_title') }}
           </NuxtLink>
         </h2>
-        <p v-if="!loading" class="text-sm text-muted">{{ dayLabel }}</p>
+        <p class="text-sm text-muted">{{ dayLabel }}</p>
       </div>
       <UDropdownMenu :items="menuItems">
         <UButton

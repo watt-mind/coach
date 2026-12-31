@@ -1382,7 +1382,8 @@
   const { formatDateUTC, getUserLocalDate, timezone } = useFormat()
   const { trackWorkoutViewDetail } = useAnalytics()
 
-  const loading = ref(true)
+  const loading = usePageLoading(`planned:${route.params.id}`)
+  const fetchPage = usePageFetch()
   const generating = ref(false)
   const adjusting = ref(false)
   const generatingMessages = ref(false)
@@ -1441,23 +1442,50 @@
     tone: 'Motivational',
     context: ''
   })
-  const workout = ref<any>(null)
+  const workout = usePageState<any>(`planned:${route.params.id}:workout`, () => null)
   const { previousWorkout, nextWorkout, refreshNeighbors } = usePlannedWorkoutNeighbors(
     computed(() => workout.value?.id)
   )
   const loadError = ref<{ statusCode?: number; message?: string } | null>(null)
-  const userFtp = ref<number | undefined>(undefined)
-  const llmUsageId = ref<string | undefined>(undefined)
-  const initialFeedback = ref<string | null>(null)
-  const initialFeedbackText = ref<string | null>(null)
-  const dayNutrition = ref<any>(null)
-  const nutritionSettings = ref<any>(null)
+  const userFtp = usePageState<number | undefined>(
+    `planned:${route.params.id}:userFtp`,
+    () => undefined
+  )
+  const llmUsageId = usePageState<string | undefined>(
+    `planned:${route.params.id}:llmUsageId`,
+    () => undefined
+  )
+  const initialFeedback = usePageState<string | null>(
+    `planned:${route.params.id}:initialFeedback`,
+    () => null
+  )
+  const initialFeedbackText = usePageState<string | null>(
+    `planned:${route.params.id}:initialFeedbackText`,
+    () => null
+  )
+  const dayNutrition = usePageState<any>(`planned:${route.params.id}:dayNutrition`, () => null)
+  const nutritionSettings = usePageState<any>(
+    `planned:${route.params.id}:nutritionSettings`,
+    () => null
+  )
   /** `undefined` until the fueling endpoint has answered. */
-  const workoutFuelingPlan = ref<any>(undefined)
-  const sportSettings = ref<any>(null)
-  const settingsStaleness = ref<any>(null)
-  const structureGenerationInFlight = ref(false)
-  const workoutHasRenderableStructure = ref(true)
+  const workoutFuelingPlan = usePageState<any>(
+    `planned:${route.params.id}:workoutFuelingPlan`,
+    () => undefined
+  )
+  const sportSettings = usePageState<any>(`planned:${route.params.id}:sportSettings`, () => null)
+  const settingsStaleness = usePageState<any>(
+    `planned:${route.params.id}:settingsStaleness`,
+    () => null
+  )
+  const structureGenerationInFlight = usePageState(
+    `planned:${route.params.id}:structureGenerationInFlight`,
+    () => false
+  )
+  const workoutHasRenderableStructure = usePageState(
+    `planned:${route.params.id}:workoutHasRenderableStructure`,
+    () => true
+  )
 
   const toneOptions = computed(() =>
     [
@@ -1669,6 +1697,14 @@
         await refreshWorkoutAfterStructureJob()
       }
     }, STRUCTURE_POLL_INTERVAL_MS)
+  }
+
+  /** Goes on showing a generation that was already running when the workout was loaded. */
+  function followStructureGeneration() {
+    if (structureGenerationInFlight.value && !workout.value?.structuredWorkout) {
+      generating.value = true
+    }
+    ensureStructurePolling()
   }
 
   function ensureStructurePolling() {
@@ -2786,10 +2822,10 @@
     try {
       const dateStr = formatDateUTC(new Date(workout.value.date), 'yyyy-MM-dd')
       const [nData, sData, wFueling] = (await Promise.all([
-        ($fetch as any)(`/api/nutrition/${dateStr}`).catch(() => null),
-        prefetched?.settingsPromise ?? ($fetch as any)('/api/profile/nutrition').catch(() => null),
+        fetchPage(`/api/nutrition/${dateStr}`).catch(() => null),
+        prefetched?.settingsPromise ?? fetchPage('/api/profile/nutrition').catch(() => null),
         prefetched?.fuelingPromise ??
-          ($fetch as any)(`/api/workouts/planned/${workout.value.id}/fueling`).catch(() => null)
+          fetchPage(`/api/workouts/planned/${workout.value.id}/fueling`).catch(() => null)
       ])) as [any, any, any]
 
       if (requestId !== latestWorkoutRequest || nutritionRequest !== latestNutritionRequest) return
@@ -2822,24 +2858,27 @@
     if (!options.silent) {
       loading.value = true
       loadError.value = null
-      workoutFuelingPlan.value = undefined
-      dayNutrition.value = null
-      nutritionSettings.value = null
+      // Someone who comes back sees what was there until the new answers arrive
+      if (workout.value?.id !== workoutId) {
+        workoutFuelingPlan.value = undefined
+        dayNutrition.value = null
+        nutritionSettings.value = null
+      }
     }
 
     // Start workout-independent nutrition/fueling lookups in parallel with the workout itself
     // without blocking the main page skeleton on them.
     const settingsPromise =
       !options.silent && nutritionEnabled.value
-        ? ($fetch as any)('/api/profile/nutrition').catch(() => null)
+        ? fetchPage('/api/profile/nutrition').catch(() => null)
         : undefined
     const fuelingPromise =
       !options.silent && nutritionEnabled.value
-        ? ($fetch as any)(`/api/workouts/planned/${workoutId}/fueling`).catch(() => null)
+        ? fetchPage(`/api/workouts/planned/${workoutId}/fueling`).catch(() => null)
         : undefined
 
     try {
-      const data: any = await ($fetch as any)(`/api/workouts/planned/${workoutId}`)
+      const data: any = await fetchPage(`/api/workouts/planned/${workoutId}`)
       // Also in the background: the page may show another workout by now.
       if (requestId !== latestWorkoutRequest) return
       // A slow answer can be older than what is already shown.
@@ -2862,27 +2901,18 @@
       if (!options.silent && editedWorkout.value) editedWorkout.value = workout.value
 
       if (!options.silent) {
-        void fetchWorkoutNutrition(requestId, { settingsPromise, fuelingPromise })
+        const nutrition = fetchWorkoutNutrition(requestId, { settingsPromise, fuelingPromise })
+        if (import.meta.server) await nutrition
+        // Both at once when it answers soon, so nothing moves under the reader
+        else await withinGrace(nutrition)
+        if (requestId !== latestWorkoutRequest) return
       }
 
-      // Init form
-      if (!options.silent && workout.value) {
-        showFullDescription.value = false
-        adjustForm.durationMinutes = Math.round(workout.value.durationSec / 60)
-        adjustForm.intensity =
-          workout.value.workIntensity > 0.8
-            ? 'hard'
-            : workout.value.workIntensity > 0.6
-              ? 'moderate'
-              : 'easy'
-      }
+      if (!options.silent) showFullDescription.value = false
 
-      if (structureGenerationInFlight.value && !workout.value?.structuredWorkout) {
-        generating.value = true
-      }
-
-      ensureStructurePolling()
+      if (import.meta.client) followStructureGeneration()
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Failed to fetch workout', error)
       const statusCode = (error as any)?.statusCode || (error as any)?.data?.statusCode
       // A background load that fails keeps the page, unless the workout is gone.
@@ -3514,9 +3544,10 @@
 
   onMounted(() => {
     trackWorkoutViewDetail('planned')
-    fetchWorkout()
     fetchIntegrationStatus()
+    followStructureGeneration()
   })
+  await usePageLoad(`planned:${route.params.id}`, fetchWorkout)
 
   watch(
     () => route.params.id,

@@ -102,6 +102,7 @@ export function resetClientState() {
   notificationStore.total = 0
   notificationStore.page = 1
   notificationStore.loading = false
+  notificationStore.isLoaded = false
   notificationStore.error = null
 
   const reportStore = useReportStore()
@@ -120,6 +121,7 @@ export function resetClientState() {
   // Back to the initial values: the page stays mounted until the redirect.
   clearNuxtState(LOGOUT_NUXT_STATE_KEYS, { reset: true })
   clearNuxtData()
+  clearPageState()
 
   clearLogoutScopedLocalStorage()
   clearLogoutScopedSessionStorage()

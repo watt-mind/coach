@@ -78,8 +78,7 @@ export const useIntegrationStore = defineStore('integration', () => {
 
   async function fetchStatus() {
     try {
-      const fetcher = import.meta.server ? (useRequestFetch() as any) : ($fetch as any)
-      const data = (await fetcher('/api/integrations/status')) as {
+      const data = (await usePageFetch()('/api/integrations/status')) as {
         integrations: IntegrationStatus[]
       }
       integrationStatus.value = data

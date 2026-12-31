@@ -187,8 +187,7 @@
       sortBy: sorting.value[0]?.id,
       sortDir: sorting.value[0]?.desc ? 'desc' : 'asc'
     })),
-    immediate: true,
-    server: false
+    immediate: true
   })
 
   watch(

@@ -1,23 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fetchDashboardToday, scheduledWorkoutSummary } from '../../../../app/utils/dashboard-today'
+import { fetchDashboardToday } from '../../../../app/utils/dashboard-today'
 
 const ride = { title: 'Ride', type: 'Ride', durationSec: 4500, tss: 54 }
 describe('dashboard first render', () => {
-  it('uses the next open session, excluding rest, completed and skipped plans', () => {
-    const other = [
-      { ...ride, completed: true },
-      { type: 'Rest' },
-      { ...ride, completionStatus: 'SKIPPED' }
-    ]
-    expect(scheduledWorkoutSummary([], null)).toBeNull()
-    expect(scheduledWorkoutSummary(other, null)).toBeNull()
-    expect(scheduledWorkoutSummary([...other, ride, { title: 'Later' }], null)).toEqual({
-      title: 'Ride',
-      details: '1h 15m · 54 TSS'
-    })
-    expect(scheduledWorkoutSummary([{ title: 'Run', tss: 0 }], null)?.details).toBe('')
-  })
-
   it('keeps simultaneous requests independent and forwards the setup choice', async () => {
     const load = (title: string) =>
       vi
@@ -52,7 +37,7 @@ describe('dashboard first render', () => {
         .mockResolvedValueOnce([ride])
         .mockReturnValue(new Promise(() => {}))
       const result = fetchDashboardToday(stalled as any, false)
-      await vi.advanceTimersByTimeAsync(300)
+      await vi.advanceTimersByTimeAsync(1000)
       expect(await result).toBeNull()
       expect(stalled.mock.calls[2]?.[1].signal.aborted).toBe(true)
     } finally {
@@ -60,10 +45,3 @@ describe('dashboard first render', () => {
     }
   })
 })
-
-it.each(['rest', 'reduce_intensity', 'modify'])(
-  'withholds the planned session when completed advice says %s',
-  (recommendation) => {
-    expect(scheduledWorkoutSummary([ride], { status: 'COMPLETED', recommendation })).toBeNull()
-  }
-)

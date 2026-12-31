@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <LayoutPageNavbarActions :overflow-items="nutritionOverflowItems">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
 
             <UButton
               to="/nutrition/history"
@@ -27,9 +25,9 @@
               color="neutral"
               variant="outline"
               size="sm"
-              :loading="loading"
+              :loading="isRefreshing"
               :aria-label="t('nav_refresh')"
-              @click="refresh"
+              @click="refreshByHand"
             >
               <span class="hidden md:inline">{{ t('nav_refresh') }}</span>
             </UButton>
@@ -49,8 +47,8 @@
               <LayoutNavbarIconButton
                 icon="i-ph-arrows-clockwise-bold"
                 :label="t('nav_refresh')"
-                :loading="loading"
-                @click="refresh"
+                :loading="isRefreshing"
+                @click="refreshByHand"
               />
             </template>
           </LayoutPageNavbarActions>
@@ -87,18 +85,13 @@
               <div class="flex flex-col gap-4 lg:grid lg:grid-cols-5 lg:items-start">
                 <div class="contents lg:col-span-3 lg:flex lg:flex-col lg:gap-4">
                   <section class="order-1 rounded-xl border border-default bg-default p-4 sm:p-5">
-                    <ClientOnly>
-                      <NutritionNextFueling
-                        :feed="activeFeed"
-                        :loading="loadingActiveFeed && !activeFeed"
-                        @log="logFood"
-                        @ideas="openAiHelper"
-                        @stale="refreshActiveFeed"
-                      />
-                      <template #fallback>
-                        <USkeleton class="h-40 w-full" />
-                      </template>
-                    </ClientOnly>
+                    <NutritionNextFueling
+                      :feed="activeFeed"
+                      :loading="loadingActiveFeed && !activeFeed"
+                      @log="logFood"
+                      @ideas="openAiHelper"
+                      @stale="refreshActiveFeed"
+                    />
                   </section>
 
                   <section
@@ -131,7 +124,7 @@
                       </div>
                     </div>
                     <USkeleton v-if="!dayNutrition" class="h-64 w-full" />
-                    <ClientOnly v-else>
+                    <template v-else>
                       <NutritionFuelingTimeline
                         v-if="timeline.length"
                         :windows="timeline"
@@ -146,7 +139,7 @@
                       <p v-else-if="!isPartial" class="text-sm text-muted">
                         {{ t('timeline_empty') }}
                       </p>
-                    </ClientOnly>
+                    </template>
                   </section>
 
                   <NutritionEnergyForecast
@@ -206,12 +199,12 @@
                       <span class="text-sm text-muted">{{ t('week_unit') }}</span>
                     </div>
                     <USkeleton v-if="loadingStrategy && !strategy" class="h-32 w-full" />
-                    <ClientOnly v-else-if="strategy">
+                    <template v-else-if="strategy">
                       <NutritionWeeklyFuelingGrid
                         :days="strategy.fuelingMatrix"
                         @hover-day="highlightedDate = $event"
                       />
-                    </ClientOnly>
+                    </template>
                     <p v-else class="text-sm text-muted">{{ t('load_error_strategy') }}</p>
                   </section>
 
@@ -425,6 +418,7 @@
   const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
   const currentDateKey = () => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
   const today = ref(currentDateKey())
+  const fetchPage = usePageFetch()
   let sharedWaveCalendarPromise: Promise<any> | null = null
   let sharedWaveCalendarRangeKey = ''
 
@@ -433,7 +427,7 @@
     const rangeKey = `${startDate}|${endDate}`
     if (!sharedWaveCalendarPromise || sharedWaveCalendarRangeKey !== rangeKey) {
       sharedWaveCalendarRangeKey = rangeKey
-      sharedWaveCalendarPromise = ($fetch as any)('/api/calendar', {
+      sharedWaveCalendarPromise = fetchPage('/api/calendar', {
         query: { startDate, endDate }
       })
     }
@@ -453,9 +447,9 @@
     fetchCalendar: () => getSharedWaveCalendar()
   })
 
-  const loadingWave = ref(true)
-  const loadingStrategy = ref(true)
-  const loadingActiveFeed = ref(true)
+  const loadingWave = usePageLoading('nutrition')
+  const loadingStrategy = usePageLoading('nutrition')
+  const loadingActiveFeed = usePageLoading('nutrition')
   const loadErrors = ref<string[]>([])
   const warnings = computed(() =>
     isPartial.value && !dayLoading.value && !dayError.value
@@ -465,22 +459,25 @@
   const userStore = useUserStore()
   const generatingPlan = ref(false)
   const planDashboard = ref<any>(null)
-  const wavePoints = ref<any[]>([])
-  const intakeConfidence = ref<{
+  const wavePoints = usePageState<any[]>('nutrition:wavePoints', () => [])
+  const intakeConfidence = usePageState<{
     measuredDays: number
     totalDays: number
     ratio: number
     level: string
-  } | null>(null)
+  } | null>('nutrition:confidence', () => null)
 
-  const journeyEvents = ref<any[]>([])
-  const waveWorkouts = ref<any[]>([])
-  const strategy = ref<any>(null)
-  const activeFeed = ref<any>(null)
-  const upcomingPlan = ref<any>(null)
+  const journeyEvents = usePageState<any[]>('nutrition:journeyEvents', () => [])
+  const waveWorkouts = usePageState<any[]>('nutrition:waveWorkouts', () => [])
+  const strategy = usePageState<any>('nutrition:strategy', () => null)
+  const activeFeed = usePageState<any>('nutrition:activeFeed', () => null)
+  const upcomingPlan = usePageState<any>('nutrition:upcomingPlan', () => null)
   const showGroceryList = ref(false)
   const highlightedDate = ref<string | null>(null)
-  const missingPlannedStartActivities = ref<any[]>([])
+  const missingPlannedStartActivities = usePageState<any[]>(
+    'nutrition:missingPlannedStartActivities',
+    () => []
+  )
   const selectedRecoveryItem = ref<RecoveryContextItem | null>(null)
   const isRecoveryContextOpen = ref(false)
   const isRecoveryCreateMode = ref(false)
@@ -596,9 +593,15 @@
     baseDate.value = addDays(baseDate.value, 7)
   }
 
-  const loading = computed(
-    () => loadingWave.value || loadingStrategy.value || loadingActiveFeed.value || dayLoading.value
-  )
+  const isRefreshing = ref(false)
+  async function refreshByHand() {
+    isRefreshing.value = true
+    try {
+      await refresh()
+    } finally {
+      isRefreshing.value = false
+    }
+  }
 
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
 
@@ -709,9 +712,10 @@
     const isLatest = beginRequest(url)
     if (isLoading) isLoading.value = true
     try {
-      const result = await $fetch<any, string & {}>(url)
+      const result = await fetchPage(url)
       if (isLatest()) apply(result)
     } catch (error) {
+      if (import.meta.server) throw error
       console.error(`Failed to load ${url}:`, error)
       if (!isLatest()) return
       apply(null)
@@ -740,7 +744,7 @@
   async function refresh() {
     sharedWaveCalendarPromise = null
     loadErrors.value = []
-    await Promise.all([
+    await loadAll([
       loadPart('/api/nutrition/active-feed', 'load_error_feed', loadingActiveFeed, (feed) => {
         activeFeed.value = feed
       }),
@@ -802,10 +806,8 @@
     }
   }
 
-  onMounted(() => {
-    trackNutritionView('index')
-    refresh()
-  })
+  onMounted(() => trackNutritionView('index'))
+  await usePageLoad('nutrition', refresh)
 
   watch(activeNutritionTab, (tab) => {
     trackTabFilterChange('nutrition', 'tab', tab === '0' ? 'strategy' : 'plan')

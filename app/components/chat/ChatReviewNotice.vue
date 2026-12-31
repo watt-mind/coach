@@ -6,7 +6,8 @@
   const { t } = useTranslate('chat')
   const tolgee = useTolgee(['language'])
   const notificationStore = useNotificationStore()
-  const notice = ref<Notice | null>(null)
+  const notice = usePageState<Notice | null>('chat-review-notice', () => null)
+  const fetchPage = usePageFetch()
   const confirmed = ref(false)
 
   const visible = computed(
@@ -21,17 +22,17 @@
   async function load() {
     const current = ++request
     try {
-      const data = await $fetch<{ notice: Notice | null }>('/api/chat/review-notice', {
+      const data = await fetchPage('/api/chat/review-notice', {
         query: { lang: tolgee.value.getLanguage() }
       })
       if (current === request) notice.value = data.notice
     } catch (error) {
+      if (import.meta.server) throw error
       // The notice stays unread and shows on the next visit
       console.warn('Could not load the notice about the chat review', error)
     }
   }
 
-  onMounted(load)
   // The page can take over the language of the profile after it has loaded
   watch(() => tolgee.value.getLanguage(), load)
 
@@ -39,7 +40,10 @@
     if (!notice.value) return
     confirmed.value = true
     confirmed.value = await notificationStore.markAsRead(notice.value.id)
+    if (confirmed.value) notice.value = null
   }
+
+  await usePageLoad('chat-review-notice', load)
 </script>
 
 <template>

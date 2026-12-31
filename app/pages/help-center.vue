@@ -90,10 +90,8 @@
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <ClientOnly>
-            <DashboardTriggerMonitorButton />
-            <NotificationDropdown />
-          </ClientOnly>
+          <DashboardTriggerMonitorButton />
+          <NotificationDropdown />
         </template>
       </UDashboardNavbar>
     </template>

@@ -23,13 +23,22 @@ vi.mock('@tolgee/vue', () => {
     useTolgee: () => computed(() => ({ getLanguage: () => 'en' }))
   }
 })
-const fetches = vi.hoisted(() => ({ refresh: vi.fn(), failing: '' }))
-mockNuxtImport('useFetch', () => (url: string) => ({
-  data: ref(null),
-  pending: ref(false),
-  error: ref(url === fetches.failing ? new Error('offline') : null),
-  refresh: fetches.refresh
-}))
+/** Answers with an empty list, except for the one address that is offline. */
+function answerExcept(failing: string) {
+  const request = vi.fn(async (url: string) => {
+    if (url === failing) throw new Error('offline')
+    return [] as unknown[]
+  })
+  vi.stubGlobal('$fetch', request)
+  return {
+    /** The addresses asked for since the last call. */
+    asked: () => {
+      const urls = request.mock.calls.map(([url]) => url)
+      request.mockClear()
+      return urls
+    }
+  }
+}
 mockNuxtImport('useRecoveryContext', () => () => ({
   items: ref([]),
   activeToday: ref([]),
@@ -121,19 +130,17 @@ describe('failed loads', () => {
   })
 
   it('says that the FTP could not be loaded, and loads only that again', async () => {
-    fetches.failing = '/api/performance/ftp-evolution'
-    vi.stubGlobal('$fetch', async () => [])
-    try {
-      const wrapper = await mountSuspended(Fitness, { shallow: true })
-      const vm = wrapper.vm as any
-      expect(vm.ftpError).toBeTruthy()
-      fetches.refresh.mockClear()
-      vm.retryTraining()
-      expect(fetches.refresh).toHaveBeenCalledTimes(1)
-      wrapper.unmount()
-    } finally {
-      fetches.failing = ''
-    }
+    const url = '/api/performance/ftp-evolution'
+    const { asked } = answerExcept(url)
+    const wrapper = await mountSuspended(Fitness, { shallow: true })
+    await flushPromises()
+    const vm = wrapper.vm as any
+    expect(vm.ftpError).toBeTruthy()
+    asked()
+    vm.retryTraining()
+    await flushPromises()
+    expect(asked()).toEqual([url])
+    wrapper.unmount()
   })
 
   it.each([
@@ -141,21 +148,19 @@ describe('failed loads', () => {
     ['intensity', IntensityCard, '/api/analytics/weekly-zones', 'zones_empty'],
     ['volume', VolumeCard, '/api/activity/highlights', 'highlights_too_little_data']
   ])('shows a failed %s request as failed, not as empty', async (_name, card, url, empty) => {
-    fetches.failing = url
-    try {
-      const wrapper = await mountSuspended(card as any, {
-        props: { settings: {}, period: 12, periodLabel: '', periodOptions: [] },
-        global: { stubs: { UiFold: { template: '<div><slot /></div>' } } }
-      })
-      expect(wrapper.text()).toContain('pmc_load_error')
-      expect(wrapper.text()).not.toContain(empty)
-      fetches.refresh.mockClear()
-      await wrapper.get('[role="alert"] + button').trigger('click')
-      expect(fetches.refresh).toHaveBeenCalledTimes(1)
-      wrapper.unmount()
-    } finally {
-      fetches.failing = ''
-    }
+    const { asked } = answerExcept(url)
+    const wrapper = await mountSuspended(card as any, {
+      props: { settings: {}, period: 12, periodLabel: '', periodOptions: [] },
+      global: { stubs: { UiFold: { template: '<div><slot /></div>' } } }
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('pmc_load_error')
+    expect(wrapper.text()).not.toContain(empty)
+    asked()
+    await wrapper.get('[role="alert"] + button').trigger('click')
+    await flushPromises()
+    expect(asked()).toEqual([url])
+    wrapper.unmount()
   })
 
   it('does not offer to generate a journal that could not be read', async () => {
@@ -263,12 +268,12 @@ describe('change of day', () => {
     const wrapper = await mountSuspended(Fitness, { shallow: true })
     await flushPromises()
     urls.length = 0
-    fetches.refresh.mockClear()
 
     await comeBack('2026-03-09T12:00:00Z')
 
     expect(urls).toContain('/api/wellness')
-    expect(fetches.refresh).toHaveBeenCalledTimes(2)
+    expect(urls).toContain('/api/performance/ftp-evolution')
+    expect(urls).toContain('/api/performance/pmc')
     wrapper.unmount()
   })
 

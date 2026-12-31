@@ -20,7 +20,8 @@
 
   const route = useRoute()
   const contentId = useId()
-  const isOpen = ref(props.open === true)
+  const isPhone = useIsPhoneHint()
+  const isOpen = ref(props.open === true || (props.open === 'desktop' && !isPhone.value))
   const wasOpened = ref(isOpen.value)
 
   function setOpen(value: boolean) {
@@ -31,8 +32,7 @@
   }
 
   onMounted(() => {
-    const isWide = window.matchMedia('(min-width: 768px)').matches
-    if (props.open === 'desktop' && isWide) setOpen(true)
+    if (props.open === 'desktop') setOpen(window.matchMedia('(min-width: 768px)').matches)
   })
 
   watch(

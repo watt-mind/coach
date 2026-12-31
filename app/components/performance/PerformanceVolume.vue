@@ -4,24 +4,28 @@
     <div class="grid grid-cols-2 gap-x-4 gap-y-4 lg:grid-cols-4">
       <UiStatCard
         flat
+        :loading="pending"
         :label="t('highlights_total_distance')"
         :value="data ? distanceValue(data.period.totalDistance) : '–'"
         :unit="distanceUnit"
       />
       <UiStatCard
         flat
+        :loading="pending"
         :label="t('highlights_total_duration')"
         :value="formatDuration(data?.period.totalDuration)"
         :unit="t('highlights_hours')"
       />
       <UiStatCard
         flat
+        :loading="pending"
         :label="t('highlights_training_load')"
         :value="formatNumber(data?.period.totalTSS)"
         :unit="t('highlights_points')"
       />
       <UiStatCard
         flat
+        :loading="pending"
         :label="t('highlights_load_ratio')"
         :value="hasRatio ? formatNumber(data!.load.workloadRatio, 2) : '–'"
       >
@@ -68,15 +72,13 @@
   const { t } = useTranslate('performance')
   const { distanceValue, distanceUnit } = useDistanceUnits()
 
-  const { data, error, refresh } = await useFetch<ActivityHighlightsResponse, Error, string & {}>(
-    '/api/activity/highlights',
-    {
-      query: computed(() => ({
-        days: props.period,
-        sport: props.sport,
-        tags: joinTagQuery(props.tags)
-      }))
-    }
+  const fetchPage = usePageFetch()
+  const { data, pending, error, refresh } = usePageData<ActivityHighlightsResponse>(
+    () => `highlights:${props.period}:${props.sport}:${joinTagQuery(props.tags)}`,
+    () =>
+      fetchPage('/api/activity/highlights', {
+        query: { days: props.period, sport: props.sport, tags: joinTagQuery(props.tags) }
+      })
   )
 
   const formatDuration = (seconds: number | undefined) => {

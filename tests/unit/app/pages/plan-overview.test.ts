@@ -6,7 +6,10 @@ import Overview from '../../../../app/pages/library/plans/[id]/overview.vue'
 const navigate = vi.hoisted(() => vi.fn())
 mockNuxtImport('navigateTo', () => navigate)
 const state = vi.hoisted(() => ({ plan: {} as any }))
-mockNuxtImport('useAsyncData', () => () => ({ data: ref(state.plan), pending: ref(false) }))
+mockNuxtImport('usePageData', () => () => {
+  const answer = { data: ref(state.plan), pending: ref(false), error: ref(null) }
+  return Object.assign(Promise.resolve(answer), answer) as any
+})
 mockNuxtImport('useAuth', () => () => ({ data: ref({ user: { id: 'me' } }) }))
 vi.mock('@tolgee/vue', async (orig) => ({
   ...(await orig<any>()),

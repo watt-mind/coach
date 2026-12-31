@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
 
             <USelect
               v-model="selectedPeriod"
@@ -35,187 +33,177 @@
     </template>
 
     <template #body>
-      <ClientOnly>
-        <template #fallback>
-          <div class="space-y-4 sm:space-y-6">
-            <USkeleton class="h-10 w-48" />
-            <USkeleton class="h-32 w-full rounded-xl" />
-            <USkeleton class="h-72 w-full rounded-xl" />
-            <USkeleton class="h-64 w-full rounded-xl" />
-          </div>
-        </template>
-        <div class="relative space-y-4 sm:space-y-6">
-          <FitnessSettingsModal v-model:open="isSettingsModalOpen" />
-          <FitnessHrvRhrSettingsModal v-model:open="isHrvRhrSettingsModalOpen" />
-          <FitnessChartSettingsModal
-            v-if="activeMetricSettings"
-            :metric-key="activeMetricSettings.key"
-            :title="activeMetricSettings.title"
-            :open="!!activeMetricSettings"
-            :weight-goal="weightGoal"
-            @update:open="activeMetricSettings = null"
-          />
-          <RecoveryContextSlideover
-            :open="isRecoveryContextOpen"
-            :item="selectedRecoveryItem"
-            :create-mode="isRecoveryCreateMode"
-            :create-date="selectedRecoveryDate"
-            @update:open="isRecoveryContextOpen = $event"
-            @saved="handleRecoveryContextChanged"
-            @deleted="handleRecoveryContextChanged"
-          />
+      <div class="relative space-y-4 sm:space-y-6">
+        <FitnessSettingsModal v-model:open="isSettingsModalOpen" />
+        <FitnessHrvRhrSettingsModal v-model:open="isHrvRhrSettingsModalOpen" />
+        <FitnessChartSettingsModal
+          v-if="activeMetricSettings"
+          :metric-key="activeMetricSettings.key"
+          :title="activeMetricSettings.title"
+          :open="!!activeMetricSettings"
+          :weight-goal="weightGoal"
+          @update:open="activeMetricSettings = null"
+        />
+        <RecoveryContextSlideover
+          :open="isRecoveryContextOpen"
+          :item="selectedRecoveryItem"
+          :create-mode="isRecoveryCreateMode"
+          :create-date="selectedRecoveryDate"
+          @update:open="isRecoveryContextOpen = $event"
+          @saved="handleRecoveryContextChanged"
+          @deleted="handleRecoveryContextChanged"
+        />
 
-          <!-- Dashboard Branding -->
-          <div>
-            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-              {{ t('branding_title') }}
-            </h1>
-            <UiGarminCredit />
-          </div>
+        <!-- Dashboard Branding -->
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{ t('branding_title') }}
+          </h1>
+          <UiGarminCredit />
+        </div>
 
-          <div
-            v-if="isPeriodIncomplete || isPeriodOutdated"
-            class="space-y-2 rounded-xl border border-default bg-default p-4 sm:p-5"
-          >
-            <p class="text-sm text-muted" role="alert">{{ t('status_error_load_failed') }}</p>
-            <UButton size="sm" color="neutral" variant="outline" @click="fetchWellness">
-              {{ $t({ key: 'retry', ns: 'common' }) }}
+        <div
+          v-if="isPeriodIncomplete || isPeriodOutdated"
+          class="space-y-2 rounded-xl border border-default bg-default p-4 sm:p-5"
+        >
+          <p class="text-sm text-muted" role="alert">{{ t('status_error_load_failed') }}</p>
+          <UButton size="sm" color="neutral" variant="outline" @click="fetchWellness">
+            {{ $t({ key: 'retry', ns: 'common' }) }}
+          </UButton>
+        </div>
+
+        <FitnessToday
+          v-if="!isPeriodIncomplete || allWellness.length"
+          :wellness="allWellness"
+          :loading="loading"
+          :baseline-days="hrvSettings.baselineDays || 30"
+          :deviations="hrvSettings.stdDevMultiplier || 1"
+          @log="openCreateRecoveryEvent()"
+        />
+
+        <FitnessHrvRhrDualChart
+          v-if="
+            !isPeriodIncomplete &&
+            (loading || (periodWellness.length > 0 && hrvSettings.visible !== false))
+          "
+          :history="allWellness"
+          :wellness-data="periodWellness"
+          :wellness-events="wellnessEvents"
+          :loading="loading"
+          :note="hrvNote"
+          :plugins="chartPlugins"
+          @settings="isHrvRhrSettingsModalOpen = true"
+        />
+
+        <FitnessTrendChart
+          v-if="showSleepChart && !isPeriodIncomplete"
+          metric-key="sleep"
+          :title="t('chart_label_sleep')"
+          :summary="sleepSummary"
+          :loading="loading"
+          :data="sleepTrendData"
+          :options="chartOptionsByKey.sleep"
+          :settings="chartSettings.sleep"
+          :plugins="chartPlugins"
+          @settings="openChartSettings('sleep', t('chart_label_sleep'))"
+        />
+
+        <FitnessSummaryCards
+          :loading-f-t-p="loadingFTP"
+          :ftp-data="ftpData"
+          :loading-p-m-c="loadingPMC"
+          :pmc-data="pmcData"
+          :ctl-change="ctlChange"
+          :current-week-tss="currentWeekTss"
+          :avg-weekly-tss="avgWeeklyTss"
+          :load-failed="Boolean(ftpError || pmcError) && !loadingFTP && !loadingPMC"
+          @retry="retryTraining"
+        />
+
+        <RecoveryContextStrip :items="activeRecoveryItems" @select="openRecoveryItem">
+          <template #actions>
+            <UButton
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-ph-plus-bold"
+              @click="openCreateRecoveryEvent()"
+            >
+              {{ t('recovery_log_event') }}
             </UButton>
-          </div>
+          </template>
+        </RecoveryContextStrip>
 
-          <FitnessToday
-            v-if="!isPeriodIncomplete || allWellness.length"
-            :wellness="allWellness"
-            :loading="loading"
-            :baseline-days="hrvSettings.baselineDays || 30"
-            :deviations="hrvSettings.stdDevMultiplier || 1"
-            @log="openCreateRecoveryEvent()"
-          />
-
-          <FitnessHrvRhrDualChart
-            v-if="
-              !isPeriodIncomplete &&
-              (loading || (periodWellness.length > 0 && hrvSettings.visible !== false))
-            "
-            :history="allWellness"
-            :wellness-data="periodWellness"
-            :wellness-events="wellnessEvents"
-            :loading="loading"
-            :note="hrvNote"
-            :plugins="chartPlugins"
-            @settings="isHrvRhrSettingsModalOpen = true"
-          />
-
+        <div class="space-y-3">
           <FitnessTrendChart
-            v-if="showSleepChart && !isPeriodIncomplete"
-            metric-key="sleep"
-            :title="t('chart_label_sleep')"
-            :summary="sleepSummary"
+            v-for="chart in isPeriodIncomplete ? [] : foldedCharts"
+            :key="chart.key"
+            fold
+            :metric-key="chart.key"
+            :title="chart.title"
+            :summary="chart.summary"
             :loading="loading"
-            :data="sleepTrendData"
-            :options="chartOptionsByKey.sleep"
-            :settings="chartSettings.sleep"
+            :data="chartDataByKey[chart.key]"
+            :options="chartOptionsByKey[chart.key]"
+            :settings="chartSettings[chart.key]"
             :plugins="chartPlugins"
-            @settings="openChartSettings('sleep', t('chart_label_sleep'))"
+            @settings="openChartSettings(chart.key, chart.settingsTitle)"
           />
 
-          <FitnessSummaryCards
-            :loading-f-t-p="loadingFTP"
-            :ftp-data="ftpData"
-            :loading-p-m-c="loadingPMC"
-            :pmc-data="pmcData"
-            :ctl-change="ctlChange"
-            :current-week-tss="currentWeekTss"
-            :avg-weekly-tss="avgWeeklyTss"
-            :load-failed="Boolean(ftpError || pmcError) && !loadingFTP && !loadingPMC"
-            @retry="retryTraining"
-          />
+          <UiFold
+            v-if="recoveryContextItems.length"
+            :title="t('recovery_timeline_title')"
+            :summary="t('records_entries', { count: recoveryContextItems.length })"
+            section-id="recovery-timeline"
+          >
+            <RecoveryContextTimeline
+              bare
+              :items="recoveryContextItems"
+              @select="openRecoveryItem"
+            />
+          </UiFold>
 
-          <RecoveryContextStrip :items="activeRecoveryItems" @select="openRecoveryItem">
-            <template #actions>
-              <UButton
+          <UiFold
+            v-if="!isPeriodIncomplete && (loading || allWellness.length)"
+            :title="t('records_title')"
+            :summary="t('records_count', { count: tableWellness.length })"
+            open="desktop"
+            section-id="records"
+          >
+            <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <USelect
+                v-model="filterRecovery"
+                :items="recoveryStatusOptions"
+                :placeholder="t('overview_all_status')"
+                :aria-label="t('chart_label_recovery')"
+                size="sm"
                 color="neutral"
                 variant="outline"
+                class="w-full"
+              />
+              <USelect
+                v-model="filterSleep"
+                :items="sleepQualityOptions"
+                :placeholder="t('overview_all_quality')"
+                :aria-label="t('chart_label_sleep')"
                 size="sm"
-                icon="i-ph-plus-bold"
-                @click="openCreateRecoveryEvent()"
-              >
-                {{ t('recovery_log_event') }}
-              </UButton>
-            </template>
-          </RecoveryContextStrip>
+                color="neutral"
+                variant="outline"
+                class="w-full"
+              />
+            </div>
 
-          <div class="space-y-3">
-            <FitnessTrendChart
-              v-for="chart in isPeriodIncomplete ? [] : foldedCharts"
-              :key="chart.key"
-              fold
-              :metric-key="chart.key"
-              :title="chart.title"
-              :summary="chart.summary"
+            <FitnessWellnessTable
+              :wellness="paginatedWellness"
               :loading="loading"
-              :data="chartDataByKey[chart.key]"
-              :options="chartOptionsByKey[chart.key]"
-              :settings="chartSettings[chart.key]"
-              :plugins="chartPlugins"
-              @settings="openChartSettings(chart.key, chart.settingsTitle)"
+              :current-page="currentPage"
+              :total-items="tableWellness.length"
+              :items-per-page="itemsPerPage"
+              @update:page="changePage"
             />
-
-            <UiFold
-              v-if="recoveryContextItems.length"
-              :title="t('recovery_timeline_title')"
-              :summary="t('records_entries', { count: recoveryContextItems.length })"
-              section-id="recovery-timeline"
-            >
-              <RecoveryContextTimeline
-                bare
-                :items="recoveryContextItems"
-                @select="openRecoveryItem"
-              />
-            </UiFold>
-
-            <UiFold
-              v-if="!isPeriodIncomplete && (loading || allWellness.length)"
-              :title="t('records_title')"
-              :summary="t('records_count', { count: tableWellness.length })"
-              open="desktop"
-              section-id="records"
-            >
-              <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <USelect
-                  v-model="filterRecovery"
-                  :items="recoveryStatusOptions"
-                  :placeholder="t('overview_all_status')"
-                  :aria-label="t('chart_label_recovery')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  class="w-full"
-                />
-                <USelect
-                  v-model="filterSleep"
-                  :items="sleepQualityOptions"
-                  :placeholder="t('overview_all_quality')"
-                  :aria-label="t('chart_label_sleep')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  class="w-full"
-                />
-              </div>
-
-              <FitnessWellnessTable
-                :wellness="paginatedWellness"
-                :loading="loading"
-                :current-page="currentPage"
-                :total-items="tableWellness.length"
-                :items-per-page="itemsPerPage"
-                @update:page="changePage"
-              />
-            </UiFold>
-          </div>
+          </UiFold>
         </div>
-      </ClientOnly>
+      </div>
     </template>
   </UDashboardPanel>
 </template>
@@ -292,8 +280,15 @@
   const toast = useToast()
   const theme = useTheme()
   const userStore = useUserStore()
-  const loading = ref(true)
-  const allWellness = ref<any[]>([])
+  const fetchPage = usePageFetch()
+  const isFetching = ref(true)
+  /** The chosen period is not here yet. Loading the same period again happens in the background. */
+  const loading = computed(
+    () =>
+      (import.meta.server || isFetching.value) &&
+      (loadedFrom.value === null || loadedFrom.value > +getSelectedPeriodRange().startDate)
+  )
+  const allWellness = usePageState<any[]>('fitness:allWellness', () => [])
   const currentPage = ref(1)
   const itemsPerPage = 20
 
@@ -435,23 +430,28 @@
     { data: goalsData },
     { data: pmcData, pending: loadingPMC, error: pmcError, refresh: refreshPmc }
   ] = (await Promise.all([
-    (useFetch as any)('/api/performance/ftp-evolution', {
-      query: computed(() => ({
-        includeEstimates: false,
-        ...(selectedPeriod.value === 'YTD'
-          ? { months: 'YTD' }
-          : selectedPeriod.value === ALL_TIME
-            ? { months: 'ALL' }
-            : { days: selectedPeriod.value })
-      }))
-    }),
-    (useFetch as any)('/api/goals'),
-    (useFetch as any)('/api/performance/pmc', {
-      query: computed(() => ({
-        days: selectedPeriod.value,
-        displayMode: trainingLoadDisplayMode.value
-      }))
-    })
+    usePageData<any>(
+      () => `fitness-ftp:${selectedPeriod.value}`,
+      () =>
+        fetchPage('/api/performance/ftp-evolution', {
+          query: {
+            includeEstimates: false,
+            ...(selectedPeriod.value === 'YTD'
+              ? { months: 'YTD' }
+              : selectedPeriod.value === ALL_TIME
+                ? { months: 'ALL' }
+                : { days: selectedPeriod.value })
+          }
+        })
+    ),
+    usePageData<any>('goals', () => fetchPage('/api/goals')),
+    usePageData<any>(
+      () => `pmc:${selectedPeriod.value}:${trainingLoadDisplayMode.value}`,
+      () =>
+        fetchPage('/api/performance/pmc', {
+          query: { days: selectedPeriod.value, displayMode: trainingLoadDisplayMode.value }
+        })
+    )
   ])) as any
 
   // Trend Calculations
@@ -531,9 +531,9 @@
 
   const wellnessFailed = ref(false)
   /** The first day of what is loaded, and null before anything is. */
-  const loadedFrom = ref<number | null>(null)
+  const loadedFrom = usePageState<number | null>('fitness:loadedFrom', () => null)
   /** The day up to which it is loaded. */
-  const loadedTo = ref<number | null>(null)
+  const loadedTo = usePageState<number | null>('fitness:loadedTo', () => null)
   /** Loaded before the day changed, and the new day could not be loaded. */
   const isPeriodOutdated = computed(
     () =>
@@ -552,10 +552,8 @@
   let latestRequest = 0
   async function fetchWellness() {
     const request = ++latestRequest
-    loading.value = true
+    isFetching.value = true
     wellnessFailed.value = false
-    // The signed-in cookie is not forwarded here on the server, so load in the browser.
-    if (import.meta.server) return
     try {
       const { startDate, endDate } = getSelectedPeriodRange()
       // The usual range and the averages need their whole window, also when a shorter period is shown.
@@ -563,7 +561,7 @@
       const windowDays = Math.max(hrvSettings.value.baselineDays || 30, 60)
       const baselineStart = new Date(startDate)
       baselineStart.setUTCDate(startDate.getUTCDate() - windowDays)
-      const wellness = await $fetch<any, string & {}>('/api/wellness', {
+      const wellness = await fetchPage('/api/wellness', {
         query: {
           compact: true,
           ...(selectedPeriod.value === ALL_TIME
@@ -579,6 +577,7 @@
       loadedTo.value = +endDate
     } catch (error) {
       if (request !== latestRequest) return
+      if (import.meta.server) throw error
       wellnessFailed.value = true
       console.error('Error fetching wellness:', error)
       toast.add({
@@ -587,7 +586,7 @@
         color: 'error'
       })
     } finally {
-      if (request === latestRequest) loading.value = false
+      if (request === latestRequest) isFetching.value = false
     }
   }
 
@@ -1488,14 +1487,11 @@
 
   useClampedPage(currentPage, () => tableWellness.value.length, itemsPerPage)
 
-  watch(
-    selectedPeriod,
-    () => {
-      currentPage.value = 1
-      fetchWellness()
-    },
-    { immediate: true }
-  )
+  watch(selectedPeriod, () => {
+    currentPage.value = 1
+    void fetchWellness()
+  })
+  await usePageLoad('fitness', fetchWellness)
 
   function retryTraining() {
     if (ftpError.value) void refreshFtp()

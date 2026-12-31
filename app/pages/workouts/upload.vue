@@ -9,9 +9,7 @@
           <UiBackButton to="/data" :label="t('upload_back_to_data', 'Back to Data')" />
         </template>
         <template #right>
-          <ClientOnly>
-            <DashboardTriggerMonitorButton />
-          </ClientOnly>
+          <DashboardTriggerMonitorButton />
         </template>
       </UDashboardNavbar>
     </template>

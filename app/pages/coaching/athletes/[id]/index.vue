@@ -782,20 +782,15 @@
     }
   }
 
-  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
-  const requestFetch = useRequestFetch() as any
+  const requestFetch = usePageFetch()
   const {
     data: athlete,
     pending,
     error
-  } = useAsyncData<AthleteProfile>(
+  } = (await usePageData<AthleteProfile>(
     () => `athlete-${athleteId.value}`,
-    () => requestFetch(`/api/coaching/athletes/${athleteId.value}`),
-    {
-      lazy: true,
-      watch: [athleteId]
-    }
-  ) as any
+    () => requestFetch(`/api/coaching/athletes/${athleteId.value}`)
+  )) as any
 
   const isAthleteUnavailable = computed(() => [403, 404].includes(error.value?.statusCode))
 

@@ -321,7 +321,11 @@ export default defineAppConfig({
           variant: 'pill',
           class: {
             indicator: 'bg-default ring ring-default dark:bg-accented',
-            trigger: 'data-[state=active]:text-highlighted'
+            // The second part: the same chip until the browser has measured where it goes
+            trigger: [
+              'data-[state=active]:text-highlighted',
+              'in-[[data-slot=list]:not(:has([data-slot=indicator]))]:data-[state=active]:before:bg-default in-[[data-slot=list]:not(:has([data-slot=indicator]))]:data-[state=active]:before:ring in-[[data-slot=list]:not(:has([data-slot=indicator]))]:data-[state=active]:before:ring-default dark:in-[[data-slot=list]:not(:has([data-slot=indicator]))]:data-[state=active]:before:bg-accented'
+            ]
           }
         }
       ]

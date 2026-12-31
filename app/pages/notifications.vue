@@ -14,13 +14,12 @@
 
   const notificationStore = useNotificationStore()
   const notificationText = useNotificationText()
-  const { notifications, loading, total, unreadCount, error, page } = storeToRefs(notificationStore)
+  const { notifications, loading, isLoaded, total, unreadCount, error, page } =
+    storeToRefs(notificationStore)
 
   const limit = 20
 
-  onMounted(() => {
-    notificationStore.fetchNotifications(1, limit)
-  })
+  await usePageLoad('notifications', () => notificationStore.fetchNotifications(1, limit))
 
   // The bell in the menu shows the same list, and there it is the latest ones
   onBeforeUnmount(async () => {
@@ -85,7 +84,7 @@
               icon="i-ph-arrows-clockwise-bold"
               color="neutral"
               variant="ghost"
-              :loading="loading"
+              :loading="isLoaded && loading"
               @click="
                 () => {
                   void notificationStore.fetchNotifications(page, limit)
@@ -129,7 +128,7 @@
           </template>
         </UAlert>
 
-        <div v-if="loading && notifications.length === 0" class="flex flex-col gap-3 sm:gap-4">
+        <div v-if="!isLoaded && !error" class="flex flex-col gap-3 sm:gap-4">
           <USkeleton v-for="i in 5" :key="i" class="h-24 w-full rounded-xl" />
         </div>
 

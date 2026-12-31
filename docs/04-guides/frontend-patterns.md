@@ -211,6 +211,19 @@ Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-s
 - **Failed:** what did not work, in plain words, and a way to try again. Never the raw error, and never the text for an empty page.
 - Too little data for a verdict is said as such, not shown as a warning.
 
+### Loading Without Movement
+
+A page appears once, complete. After that nothing moves, flickers or changes its value unless the athlete did something.
+
+- Page data loads through `app/composables/usePageLoad.ts`, never through a plain `$fetch` in `onMounted`. `usePageData()` replaces `useFetch`; `usePageState()` with `usePageLoad()` is for a function that loads several things. The server draws the data into the page; inside the app a page waits up to 250 ms for its data and then opens with its skeleton; on return it shows what it had and loads again behind it.
+- `usePageFetch()` in place of `$fetch` for these reads: on the server it has the visitor's session and a time limit. A load that throws on the server runs again in the browser, so rethrow with `if (import.meta.server) throw error` before showing an error or a toast.
+- `useBrowserLoad()` for content too large to send with the page, such as a recording.
+- An empty text, a zero or "nothing here" only after the answer has arrived. Until then `loading` or `pending` is true.
+- A skeleton is as tall as what replaces it (`<UiRowsSkeleton>` for tables). What may arrive late has its space reserved, or stands where it moves nothing. Badges on buttons are `absolute`.
+- `<ClientOnly>` only around a chart's canvas, inside a box of fixed height. Never around a page, a card or a button.
+- Charts are drawn at once, without growing.
+- Notices the athlete can close use `useClosedNotice()`: the server knows it is closed, so it does not show for a moment on every visit.
+
 ## Services and Their Data
 
 - Services are written as they write themselves: Garmin, Strava, Intervals.icu, WHOOP, ROUVY. `getWorkoutSourceLabel()` has the names.

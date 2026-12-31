@@ -1,9 +1,19 @@
 <script setup lang="ts">
+  import { useMounted } from '@vueuse/core'
+
   const { t, tr } = useResolvedTranslate('dashboard')
 
   const notificationStore = useNotificationStore()
   const notificationText = useNotificationText()
-  const { notifications, unreadCount, loading, error } = storeToRefs(notificationStore)
+  const {
+    notifications,
+    unreadCount: liveUnreadCount,
+    loading,
+    error
+  } = storeToRefs(notificationStore)
+  // The server knows no count, and it can arrive before this button is hydrated.
+  const isMounted = useMounted()
+  const unreadCount = computed(() => (isMounted.value ? liveUnreadCount.value : 0))
   useUserRuns()
 
   const isOpen = ref(false)
@@ -27,6 +37,7 @@
   <UPopover v-model:open="isOpen" :content="{ align: 'end', side: 'bottom', sideOffset: 8 }">
     <UButton
       icon="i-ph-bell-bold"
+      class="relative"
       color="neutral"
       variant="ghost"
       size="sm"
@@ -41,7 +52,12 @@
       "
     >
       <template v-if="unreadCount > 0" #trailing>
-        <UBadge color="error" size="xs" :ui="{ base: 'rounded-full' }" class="-ml-1">
+        <UBadge
+          color="error"
+          size="xs"
+          :ui="{ base: 'rounded-full' }"
+          class="absolute -right-1 -top-1"
+        >
           {{ unreadCount > 9 ? '9+' : unreadCount }}
         </UBadge>
       </template>

@@ -274,14 +274,24 @@
   const route = useRoute()
   const toast = useToast()
 
-  const loading = ref(true)
+  const loading = usePageLoading(`library-workout:${route.params.id}`)
+  const fetchPage = usePageFetch()
   const loadError = ref<{ statusCode?: number; message?: string } | null>(null)
-  const template = ref<any>(null)
+  const template = usePageState<any>(`library-workout:${route.params.id}:template`, () => null)
   useHead({ title: () => template.value?.title || t.value('workout_meta_title') })
 
-  const userFtp = ref<number | undefined>(undefined)
-  const userLthr = ref<number | undefined>(undefined)
-  const sportSettings = ref<any>(null)
+  const userFtp = usePageState<number | undefined>(
+    `library-workout:${route.params.id}:userFtp`,
+    () => undefined
+  )
+  const userLthr = usePageState<number | undefined>(
+    `library-workout:${route.params.id}:userLthr`,
+    () => undefined
+  )
+  const sportSettings = usePageState<any>(
+    `library-workout:${route.params.id}:sportSettings`,
+    () => null
+  )
   const generating = ref(false)
   const adjusting = ref(false)
   const isEditorOpen = ref(false)
@@ -319,7 +329,7 @@
     loading.value = true
     loadError.value = null
     try {
-      const data: any = await $fetch<any, string & {}>(`/api/library/workouts/${route.params.id}`, {
+      const data = await fetchPage(`/api/library/workouts/${route.params.id}`, {
         query: {
           scope: route.query.scope
         }
@@ -330,6 +340,7 @@
       sportSettings.value = data.sportSettings
     } catch (error: any) {
       const statusCode = error?.statusCode || error?.status
+      if (import.meta.server) throw error
       loadError.value = {
         statusCode,
         message: errorText(error) || t.value('workout_load_template_failed')
@@ -566,5 +577,5 @@
     })
   }
 
-  onMounted(fetchTemplate)
+  await usePageLoad(`library-workout:${route.params.id}`, fetchTemplate)
 </script>

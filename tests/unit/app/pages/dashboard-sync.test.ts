@@ -6,6 +6,7 @@ import { defineComponent, nextTick, ref, type Component } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import NutritionFuelingCard from '../../../../app/components/dashboard/NutritionFuelingCard.vue'
+import { PAGE_GRACE_MS } from '../../../../app/composables/usePageLoad'
 import { MIDNIGHT_SPREAD_MS } from '../../../../app/composables/useZonedDay'
 import DashboardPage from '../../../../app/pages/dashboard.vue'
 import { useIntegrationStore } from '../../../../app/stores/integrations'
@@ -111,7 +112,7 @@ const FuelingCard = defineComponent({
 })
 
 async function mountPage(stubs: Record<string, Component | boolean> = {}) {
-  const wrapper = await mountSuspended(DashboardPage, {
+  const mounted = mountSuspended(DashboardPage, {
     shallow: true,
     global: {
       renderStubDefaultSlot: true,
@@ -130,6 +131,9 @@ async function mountPage(stubs: Record<string, Component | boolean> = {}) {
       }
     }
   })
+  // The page and its cards wait a moment for slow answers, which a stopped clock would never end
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(PAGE_GRACE_MS + 500)
+  const wrapper = await mounted
 
   await flushPromises()
   await nextTick()
@@ -740,7 +744,7 @@ describe('Dashboard server data on hydration', () => {
     user.profile = { id: 'a', timezone: 'UTC' }
     user.profileHydratedFromSsr = true
     useState('onboarding-status').value = { activationComplete: true }
-    useRecommendationStore().startDay(new Date().toISOString().slice(0, 10))
+    useRecommendationStore().startDay(new Date().toISOString().slice(0, 10), 'a')
     useRecommendationStore().setTodayWorkouts([{ title: 'Ride' }])
     useRecommendationStore().todayRecommendation = { id: 'advice' }
   })

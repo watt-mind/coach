@@ -7,12 +7,10 @@ import NutritionHistoryPage from '../../../../app/pages/nutrition/history.vue'
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
-  refreshNuxtData: vi.fn(),
   onCompleted: new Map<string, (run?: unknown) => Promise<void>>(),
   analyzeAll: {} as object,
   days: [] as object[]
 }))
-mockNuxtImport('refreshNuxtData', () => mocks.refreshNuxtData)
 mockNuxtImport('useUserRunsState', () => () => ({
   runs: ref([]),
   onTaskCompleted: (task: string, run: (finished?: unknown) => Promise<void>) =>
@@ -134,8 +132,10 @@ it('lists the recommendations from high to low priority', async () => {
 
 it('reloads the score trends when an analysis finishes', async () => {
   await mount()
+  const requests = globalThis.$fetch as unknown as ReturnType<typeof vi.fn>
+  requests.mockClear()
   await mocks.onCompleted.get('analyze-nutrition')!({})
-  expect(mocks.refreshNuxtData).toHaveBeenCalledWith('nutrition-history-trends')
+  expect(requests).toHaveBeenCalledWith('/api/scores/nutrition-trends', { query: { days: 30 } })
 })
 
 it('goes back to the last page when the filtered days become fewer', async () => {

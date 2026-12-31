@@ -27,9 +27,7 @@
       </div>
     </template>
 
-    <div v-if="loading" class="h-[300px] flex items-center justify-center">
-      <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-muted" />
-    </div>
+    <USkeleton v-if="loading" class="h-[300px] w-full" />
     <div v-else class="h-[300px]">
       <ClientOnly>
         <TrendChart :data="data" type="workout" :settings="settings" :plugins="[ChartDataLabels]" />

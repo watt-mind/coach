@@ -13,8 +13,8 @@ const h = vi.hoisted(() => ({
   data: null as any
 }))
 mockNuxtImport('useToast', () => () => ({ add: h.toast }))
-mockNuxtImport('useFetch', () => () => ({
-  data: h.data,
+mockNuxtImport('usePageData', () => async (key: string) => ({
+  data: key === 'active-plan' ? h.data : ref(null),
   status: ref('success'),
   refresh: h.refresh
 }))
