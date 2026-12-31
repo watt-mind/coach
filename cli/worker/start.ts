@@ -1321,13 +1321,24 @@ export const startCommand = new Command('start')
       throw new Error(`Redis task handlers missing at worker startup: ${missingTaskIds.join(', ')}`)
     }
     if (process.env.SENTRY_DSN) {
+      const workerTracesSampleRateRaw = process.env.SENTRY_WORKER_TRACES_SAMPLE_RATE
+      const parsedWorkerTracesSampleRate =
+        workerTracesSampleRateRaw !== undefined ? Number(workerTracesSampleRateRaw) : 0
+      const workerTracesSampleRate =
+        Number.isFinite(parsedWorkerTracesSampleRate) &&
+        parsedWorkerTracesSampleRate >= 0 &&
+        parsedWorkerTracesSampleRate <= 1
+          ? parsedWorkerTracesSampleRate
+          : 0
+
       Sentry.init({
         dsn: process.env.SENTRY_DSN,
+        ...(process.env.SENTRY_RELEASE ? { release: process.env.SENTRY_RELEASE } : {}),
         environment: process.env.NODE_ENV || 'development',
         dataCollection: SENTRY_DATA_COLLECTION,
         // Streamed spans have no limit of 1,000 per transaction, and we already send many.
         traceLifecycle: 'static',
-        tracesSampleRate: 0.2
+        tracesSampleRate: workerTracesSampleRate
       })
       console.log(chalk.green('✔ Sentry error tracking initialized for worker'))
     }
