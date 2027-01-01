@@ -1219,7 +1219,7 @@ OUTPUT JSON matching the schema.`
           console.log(
             `[GenerateStructuredWorkout] Compact draft generated: entityId=${entityId} attempt=${attempt} steps=${Array.isArray((draft as any)?.steps) ? (draft as any).steps.length : 0}`
           )
-          structure = compileWorkoutPlanDraftToStructure(draft as any)
+          structure = compileWorkoutPlanDraftToStructure(draft as any, workout.type)
           console.log(
             `[GenerateStructuredWorkout] Compact draft compiled: entityId=${entityId} attempt=${attempt} compiledSteps=${Array.isArray(structure?.steps) ? structure.steps.length : 0}`
           )

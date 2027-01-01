@@ -187,15 +187,15 @@ describe('structured workout draft compiler', () => {
   })
 
   it.each([
-    ['the total of a set', { distanceMeters: 400, reps: 8, sendoffSeconds: 90 }, 50],
-    ['one rep', { distanceMeters: 100, reps: 8, sendoffSeconds: 120 }, 100],
-    ['a set without a send-off', { distanceMeters: 400, reps: 8, restSeconds: 20 }, 400],
-    ['a single swim', { distanceMeters: 400, sendoffSeconds: 90 }, 400]
-  ])('reads the distance of %s', (_case, fields, distance) => {
-    const { steps } = compileWorkoutPlanDraftToStructure({
-      coachInstructions: '',
-      steps: [{ type: 'Active', ...fields }]
-    })
-    expect(steps[0]).toMatchObject({ distance })
+    ['the total of a set', 'Swim', { distanceMeters: 400, reps: 8, sendoffSeconds: 90 }, 50],
+    ['the total of a short set', 'Swim', { distanceMeters: 200, reps: 4, sendoffSeconds: 90 }, 50],
+    ['one rep', 'Swim', { distanceMeters: 100, reps: 8, sendoffSeconds: 120 }, 100],
+    ['a rest given as send-off', 'Swim', { distanceMeters: 100, reps: 8, sendoffSeconds: 20 }, 100],
+    ['a set without a send-off', 'Swim', { distanceMeters: 400, reps: 8, restSeconds: 20 }, 400],
+    ['a single swim', 'Swim', { distanceMeters: 400, sendoffSeconds: 90 }, 400],
+    ['a run', 'Run', { distanceMeters: 400, reps: 8, sendoffSeconds: 120 }, 400]
+  ])('reads the distance of %s', (_case, type, fields, distance) => {
+    const draft = { coachInstructions: '', steps: [{ type: 'Active' as const, ...fields }] }
+    expect(compileWorkoutPlanDraftToStructure(draft, type).steps[0]).toMatchObject({ distance })
   })
 })
