@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createApp, h } from 'vue'
 import { EARLY_CLICK_SCRIPT, replayEarlyClick } from '../../../../app/utils/early-clicks'
 
 beforeEach(() => {
@@ -48,5 +49,28 @@ it('does nothing for a removed button or a click long ago', () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   click('#sync')
   vi.setSystemTime(Date.now() + 6000)
+  expect(start()).toEqual([])
+})
+
+it('never repeats a click that a live part of the page already handled, nor the one before', () => {
+  // A real Vue button: this fails when a Vue update no longer marks the events it handled
+  const clicked: string[] = []
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({
+    render: () => h('button', { id: 'pay', onClick: () => clicked.push('pay') }, [h('span', 'Pay')])
+  })
+  app.mount(host)
+  click('#refine')
+  click('#pay span')
+  expect(clicked).toEqual(['pay'])
+  expect(start()).toEqual([])
+  expect(clicked).toEqual(['pay'])
+  app.unmount()
+})
+
+it('does nothing when the button stands for something else by now', () => {
+  click('#refine')
+  document.querySelector('#refine')!.textContent = 'Delete'
   expect(start()).toEqual([])
 })
