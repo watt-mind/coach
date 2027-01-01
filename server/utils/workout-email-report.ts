@@ -380,9 +380,10 @@ function findRecord(input: WorkoutEmailInput, say: WorkoutEmailText): Finding | 
     key: 'record',
     leads: true,
     title: say('record_title', named),
-    text: [say('record_text', named), also && say('record_also', { list: also })]
-      .filter(Boolean)
-      .join(' ')
+    text: say.sentences(
+      say('record_text', named),
+      also ? say('record_also', { list: also }) : undefined
+    )
   }
 }
 
@@ -654,10 +655,10 @@ function buildWeek(input: WorkoutEmailInput, say: WorkoutEmailText): WorkoutEmai
       height: Math.max(3, Math.round((value / highest) * WEEK_HEIGHT)),
       current: index === 3
     })),
-    text: [
+    text: say.sentences(
       sessions,
       say(`week_${trend}`, { percent: Math.abs(change), usual: Math.round(usual) })
-    ].join(' '),
+    ),
     ...(fitness &&
       workout.load && {
         fitness: [
@@ -665,16 +666,16 @@ function buildWeek(input: WorkoutEmailInput, say: WorkoutEmailText): WorkoutEmai
           { label: say('fatigue'), value: say.number(Math.round(fitness.atl)), unit: '' },
           { label: say('form'), value: say.signed(form), unit: '' }
         ],
-        fitnessText: [
+        fitnessText: say.sentences(
           // Both averages are linear: this is the difference to a day without the workout
           say('fitness_added', {
             fitness: Math.round((workout.load / 42) * 10) / 10,
             fatigue: Math.round(workout.load / 7)
           }),
-          form <= -25 || (form <= -10 && trend === 'much')
+          form <= -25
             ? say('form_tired')
             : say(form > 5 ? 'form_fresh' : form > -10 ? 'form_balanced' : 'form_building')
-        ].join(' ')
+        )
       })
   }
 }

@@ -55,6 +55,9 @@ export function workoutEmailText(language?: string | null) {
     signed: (value: number) =>
       value > 0 ? `+${format(value)}` : format(value).replace('-', '\u2212'),
     number: format,
+    /** Puts sentences one after the other; Japanese and Chinese leave no space between them. */
+    sentences: (...texts: Array<string | undefined>) =>
+      texts.filter(Boolean).join(lang === 'ja' || lang === 'zh' ? '' : ' '),
     zone: (name: string) => zoneLabel(name, (key) => workoutTexts[lang][key])
   })
 }

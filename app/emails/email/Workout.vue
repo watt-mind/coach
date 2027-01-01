@@ -113,7 +113,7 @@
         cellpadding="0"
         cellspacing="0"
         role="presentation"
-        style="margin: 0 0 8px"
+        :style="`margin: 0 0 ${report.plan.verdict ? 8 : 24}px`"
       >
         <tr>
           <td width="40%"></td>
@@ -148,8 +148,9 @@
     <template v-if="report.findings.length">
       <EmailHeading>{{ copy?.stood_out }}</EmailHeading>
       <EmailText v-for="finding in report.findings" :key="finding.title">
-        <strong class="cw-strong" style="color: #1f2923">{{ finding.title }}.</strong>
-        {{ finding.text }}
+        <strong class="cw-strong" style="color: #1f2923">{{ finding.title }}</strong><br />{{
+          finding.text
+        }}
       </EmailText>
     </template>
 
@@ -169,8 +170,12 @@
             v-for="column in report.week.columns"
             :key="column.label"
             width="25%"
-            style="vertical-align: bottom; padding: 0 8px 0 0"
+            style="vertical-align: top; padding: 0 8px 0 0"
           >
+            <!-- From the top, so that the bars stay on one line when a label takes two -->
+            <span
+              :style="`display: block; height: ${56 - column.height}px; font-size: 0; line-height: 0`"
+            ></span>
             <span
               :class="column.current ? 'cw-strong' : 'cw-muted'"
               :style="`display: block; font-size: 13px; line-height: 1.6; color: ${column.current ? '#1f2923' : '#535d57'}; font-weight: ${column.current ? 600 : 400}`"

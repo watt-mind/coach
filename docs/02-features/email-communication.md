@@ -51,7 +51,10 @@ Each file directly in `app/emails` is one email. The shared parts are in `app/em
 
 ### 2. Training Guidance (Engagement)
 
-- **Workout Analysis**: Triggered automatically after a workout sync if "Auto-analyze Workouts" is enabled.
+- **After a workout**: One email per workout. Both templates show the same report, which `server/utils/workout-email-report.ts` works out from the numbers alone: a headline, the figures next to the usual ones of the athlete, a chart with the time in zones, planned against done, the efforts, the last four weeks and what comes next. No AI writes any of it, and a part without data is left out.
+  - `WorkoutAnalysisReady`: after the automatic analysis, if "Auto-analyze Workouts" is enabled. Its button leads to the analysis in the app.
+  - `WorkoutReceived`: for everyone else, five minutes after the workout arrived (`trigger/queue-workout-email.ts`), when its recording, its plan and its records are stored.
+  - Texts: `WorkoutReport` in `server/utils/email-locales`. Made-up examples: `tests/unit/fixtures/workout-email-examples.ts`.
 - **Daily Recommendation**: `daily-recommendation-email-cron` runs every 15 minutes and serves athletes on their selected days, from 15 minutes before to 59 minutes after their preferred local time. It needs a workout or a wellness entry with measured values (weight and resting heart rate don't count) in the last 7 days. A completed recommendation of the day is emailed; without one, the job starts one if "Auto-analyze Readiness" is enabled (at most once a day) and the email follows when it is done. Advice is not emailed when an illness or injury was entered or removed, or a race or today's session that it was made for changed since; the job renews it instead, within the daily limit of renewals. A recommendation that a sync generates within 59 minutes of the preferred time is emailed too. The idempotency key `daily-recommendation:{userId}:{day}` keeps it at one email a day.
 
 ### 3. Subscription (Transactional)
@@ -105,7 +108,7 @@ Users can manage their experience in **Settings > Profile > Communication**:
 ## Developer CLI Commands
 
 - `pnpm cw:cli email queue-welcome <userId>`: Test the welcome sequence.
-- `pnpm cw:cli email queue-analysis <userId>`: Test workout analysis feedback.
+- `pnpm cw:cli email send-workout-received-test --workout-id <id> --to <email> [--lang de]`: Send yourself the email about a stored workout.
 - `pnpm cw:cli email queue-daily-coach <userId>`: Test daily recommendation briefs.
 - `pnpm cw:cli email queue-subscription <userId>`: Test subscription confirmation.
 
