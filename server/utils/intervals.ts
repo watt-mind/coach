@@ -1132,11 +1132,28 @@ export function computeElevationGainFromAltitudeStream(
   return Math.round(gain)
 }
 
+/**
+ * Intervals.icu sends a number it could not work out, such as the speed of a recording without valid
+ * samples, as the text "NaN" or "Infinity". It counts as missing.
+ */
+function withoutUnusableNumbers(activity: IntervalsActivity): IntervalsActivity {
+  const unusable = Object.entries(activity).filter(
+    ([key, value]) =>
+      typeof value === 'string' &&
+      /^(NaN|[+-]?Infinity)$/.test(value) &&
+      key !== 'name' &&
+      key !== 'description'
+  )
+  if (unusable.length === 0) return activity
+  return { ...activity, ...Object.fromEntries(unusable.map(([key]) => [key, null])) }
+}
+
 export function normalizeIntervalsWorkout(
-  activity: IntervalsActivity,
+  received: IntervalsActivity,
   userId: string,
   athleteTimezone?: string
 ) {
+  const activity = withoutUnusableNumbers(received)
   const moving_time = activity.moving_time || 0
   const elapsed_time = activity.elapsed_time || 0
   const duration = activity.duration || 0
@@ -1288,11 +1305,12 @@ const SUBJECTIVE_WORKOUT_VALUES = new Set(['rpe', 'sessionRpe', 'feel'])
 
 /** The changes an activity makes to a stored workout: only what Intervals.icu sent. */
 export function buildIntervalsWorkoutUpdate(
-  activity: IntervalsActivity,
+  received: IntervalsActivity,
   userId: string,
   existing: { tags?: string[] | null; rawJson?: unknown },
   athleteTimezone?: string
 ) {
+  const activity = withoutUnusableNumbers(received)
   // A partial update is read together with the stored fields, so that the better source wins.
   const rawJson = { ...((existing.rawJson as object | null) ?? {}), ...activity }
   const normalized = normalizeIntervalsWorkout(rawJson, userId, athleteTimezone)
