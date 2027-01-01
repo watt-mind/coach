@@ -388,6 +388,10 @@
     !workout.structuredWorkout.exercises?.length &&
     !workout.structuredWorkout.blocks?.length
 
+  const props = defineProps<{
+    /** Whether the athlete has checked in is still to come. */
+    checkinLoading?: boolean
+  }>()
   const { t } = useTranslate('dashboard')
   const { t: tWorkout } = useTranslate('workout')
 
@@ -592,7 +596,8 @@
 
   /** The one thing to do before the coach can give advice. */
   const nextStep = computed(() => {
-    if (allDone.value) return null
+    // Not asking for a check-in that may be there already
+    if (allDone.value || props.checkinLoading) return null
     // The advice, also one that failed, has its own button.
     if (today.value.adviceApplies && checkinStore.isCompleted) return null
     if (checkinStore.isPartlyAnswered) {

@@ -23,15 +23,17 @@ export function createServerReads(request: Read, { budgetMs = BUDGET_MS, atOnce 
   const read: Read = (url, options) =>
     new Promise((resolve, reject) => {
       deadline ||= Date.now() + budgetMs
+      const late = () => new Error(`No answer in time from ${url}`)
+      if (Date.now() >= deadline) {
+        failures++
+        return reject(late())
+      }
       let isLate = false
-      const timer = setTimeout(
-        () => {
-          isLate = true
-          failures++
-          reject(new Error(`No answer in time from ${url}`))
-        },
-        Math.max(0, deadline - Date.now())
-      )
+      const timer = setTimeout(() => {
+        isLate = true
+        failures++
+        reject(late())
+      }, deadline - Date.now())
       waiting.push(() => {
         if (isLate) return
         running++
@@ -53,6 +55,10 @@ export function createServerReads(request: Read, { budgetMs = BUDGET_MS, atOnce 
 
   return {
     read,
+    /** The page has its whole time from here on, whatever its frame took. */
+    restart() {
+      deadline = 0
+    },
     /** Runs `load` and tells whether every read in the meantime had an answer. */
     async isComplete(load: () => Promise<unknown>) {
       const before = failures

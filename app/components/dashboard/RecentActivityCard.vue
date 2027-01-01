@@ -21,7 +21,10 @@
     </template>
 
     <!-- Loading state -->
-    <div v-if="activityStore.loading && !activityStore.recentActivity" class="text-center py-8">
+    <div
+      v-if="(loading || activityStore.loading) && !activityStore.recentActivity"
+      class="text-center py-8"
+    >
       <UIcon name="i-ph-circle-notch-bold" class="w-6 h-6 animate-spin inline text-primary" />
       <p class="text-sm text-muted mt-2">{{ t('recent_activity_loading') }}</p>
     </div>
@@ -69,6 +72,9 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+
+  /** The page knows that the answer is still to come. */
+  defineProps<{ loading?: boolean }>()
 
   const { t } = useTranslate('dashboard')
   const activityStore = useActivityStore()

@@ -129,6 +129,7 @@
 
             <!-- The answer: what to do today, and whether the athlete is ready for it. -->
             <DashboardTrainingRecommendationCard
+              :checkin-loading="isMissing('checkin')"
               @open-details="openRecommendationModal"
               @open-checkin="openCheckinModal"
               @sync="handleSync"
@@ -143,10 +144,10 @@
                 :nutrition="todayNutrition"
                 :nutrition-date="dayKey"
                 :active-feed="nutritionActiveFeed"
-                :loading-feed="loadingNutrition"
+                :loading-feed="loadingNutrition || isMissing('nutrition')"
                 :settings="nutritionSettings"
                 :weight="userStore.currentWeightKg || 75"
-                :loading="loadingNutrition"
+                :loading="loadingNutrition || isMissing('nutrition')"
                 :load-failed="nutritionFailed"
                 @refresh="handleNutritionRefresh"
                 @stale-feed="fetchTodayNutrition"
@@ -156,7 +157,7 @@
                 :class="{ 'lg:col-span-3': !nutritionEnabled }"
                 :workouts="upcomingWorkouts"
                 :events="dashboardEvents"
-                :loading="loadingUpcoming"
+                :loading="loadingUpcoming || isMissing('upcoming')"
                 :error="upcomingWorkoutsError"
                 @retry="fetchUpcomingWorkouts"
               />
@@ -243,7 +244,7 @@
               :class="{ 'max-md:hidden': !showMore }"
             >
               <div class="flex flex-col gap-3 sm:gap-5 lg:col-span-2">
-                <DashboardRecentActivityCard />
+                <DashboardRecentActivityCard :loading="isMissing('activity')" />
                 <LazyDashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
               </div>
               <div class="flex flex-col gap-3 sm:gap-5">
@@ -252,7 +253,7 @@
                   :today="dayKey"
                   :events="dashboardEvents"
                   :pmc-data="dashboardPmcData"
-                  :pmc-loading="loadingDashboardPmc"
+                  :pmc-loading="loadingDashboardPmc || isMissing('pmc')"
                   @open-wellness="openWellnessModal"
                   @open-training-load="openTrainingLoadModal"
                   @refresh-nutrition="fetchTodayNutrition"
@@ -260,7 +261,7 @@
                 <DashboardPerformanceScoresCard
                   ref="performanceScoresCard"
                   :pmc-data="dashboardPmcData"
-                  :pmc-loading="loadingDashboardPmc"
+                  :pmc-loading="loadingDashboardPmc || isMissing('pmc')"
                   @open-score-modal="openScoreModal"
                   @open-training-load="openTrainingLoadModal"
                 />
@@ -408,6 +409,9 @@
   const hasInitialToday = ref(false)
   /** What the server already loaded for this page. */
   const delivered = usePageState<string[]>('today:delivered', () => [])
+  const isServersDrawing = ref(import.meta.server || Boolean(isFirstPage))
+  /** The server had no answer for this card. It is loading until the browser has asked again. */
+  const isMissing = (card: string) => isServersDrawing.value && !delivered.value.includes(card)
 
   const activityStore = useActivityStore()
   const checkinStore = useCheckinStore()
@@ -675,12 +679,15 @@
 
     hasLoadedDashboardWidgets.value = true
     const fresh = reuseToday ? delivered.value : []
-    await Promise.all([
+    const work = Promise.all([
       !reuseToday &&
         recommendationStore.fetchTodayRecommendation({ background: hasInitialToday.value }),
       !reuseToday && recommendationStore.fetchTodayWorkout(),
       ...Object.entries(cardLoads).map(([name, load]) => !fresh.includes(name) && load())
     ])
+    // From here on each card's own load says so
+    isServersDrawing.value = false
+    await work
   }
 
   watch([localDay, athleteId], () => {
@@ -907,6 +914,7 @@
       }
     } finally {
       isLoading.value = false
+      isServersDrawing.value = false
     }
   }
 

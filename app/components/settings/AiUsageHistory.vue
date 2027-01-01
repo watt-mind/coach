@@ -69,7 +69,7 @@
         :loading="loading"
         loading-color="primary"
         loading-animation="carousel"
-        :empty="emptyState"
+        :empty="loading ? ' ' : emptyState"
         class="flex-1"
       />
 
@@ -173,22 +173,14 @@
 
   const emptyState = computed(() => t.value('usage_history_empty'))
 
-  const {
-    data,
-    status,
-    error,
-    refresh: refreshData
-  } = await useFetch('/api/analytics/llm-usage/history', {
-    // Search and order apply to the whole history, so the server does both.
-    query: computed(() => ({
-      page: currentPage.value,
-      pageSize: pageSize.value,
-      search: search.value.trim() || undefined,
-      sortBy: sorting.value[0]?.id,
-      sortDir: sorting.value[0]?.desc ? 'desc' : 'asc'
-    })),
-    immediate: true
-  })
+  // Search and order apply to the whole history, so the server does both.
+  const query = computed(() => ({
+    page: currentPage.value,
+    pageSize: pageSize.value,
+    search: search.value.trim() || undefined,
+    sortBy: sorting.value[0]?.id,
+    sortDir: sorting.value[0]?.desc ? 'desc' : 'asc'
+  }))
 
   watch(
     [search, sorting],
@@ -199,7 +191,19 @@
     { flush: 'sync' }
   )
 
-  const loading = computed(() => status.value === 'pending')
+  const fetchPage = usePageFetch()
+  const {
+    data,
+    pending,
+    refreshing: isLoadingAgain,
+    error,
+    refresh: refreshData
+  } = await usePageData<any>(
+    () => `ai-usage-history:${JSON.stringify(query.value)}`,
+    () => fetchPage('/api/analytics/llm-usage/history', { query: query.value })
+  )
+
+  const loading = computed(() => pending.value || isLoadingAgain.value)
 
   // A phone keeps operation (with the time below), status and the details button.
   const hiddenBelow = (breakpoint: 'sm' | 'md') => {
