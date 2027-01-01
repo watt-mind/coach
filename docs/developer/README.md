@@ -19,7 +19,7 @@ Welcome to the Coach Watts Developer Platform. You can build applications, integ
 All API requests should be made to:
 
 ```
-https://app.coachwatts.com/api/
+https://coachwatts.com/api/
 ```
 
 (Or `http://localhost:3099/api/` for local development)
