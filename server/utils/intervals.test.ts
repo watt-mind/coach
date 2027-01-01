@@ -193,6 +193,12 @@ It has multiple lines.
       expect(changes).not.toHaveProperty('feel')
     })
 
+    it('clears a number that arrives as the text "NaN", but not a rating', () => {
+      const changes = update({ average_speed: 'NaN', feel: 'NaN' })
+      expect(changes).toMatchObject({ averageSpeed: null, rawJson: { average_speed: null } })
+      expect(changes).not.toHaveProperty('feel')
+    })
+
     it('knows where every value comes from', () => {
       const activity = { id: 'i1', start_date: '2026-06-08T10:00:00Z' } as any
       const sent = new Proxy(activity, { get: (target, key) => target[key] ?? 1 })
@@ -207,6 +213,32 @@ It has multiple lines.
   })
 
   describe('normalizeIntervalsWorkout (Completed / Type A)', () => {
+    it('takes numbers sent as the text "NaN" or "Infinity" as missing', () => {
+      const result = normalizeIntervalsWorkout(
+        {
+          id: 'i1',
+          start_date: '2026-01-15T14:30:00Z',
+          name: 'NaN',
+          type: 'Ride',
+          moving_time: 1073,
+          distance: 9475.871,
+          average_speed: 'NaN',
+          icu_variability_index: 'Infinity',
+          decoupling: '-Infinity'
+        } as any,
+        USER_ID
+      )
+      expect(result).toMatchObject({
+        title: 'NaN',
+        durationSec: 1073,
+        distanceMeters: 9475.871,
+        averageSpeed: null,
+        variabilityIndex: null,
+        decoupling: null,
+        rawJson: { average_speed: null }
+      })
+    })
+
     it('preserves exact UTC timestamp from start_date', () => {
       const input = {
         id: 'activity-123',

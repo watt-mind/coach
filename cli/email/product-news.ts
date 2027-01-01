@@ -9,6 +9,8 @@ const TEMPLATE = EMAIL_TEMPLATE_REGISTRY.ProductNews!
 const CAMPAIGN = '2027-01'
 const EVENT_KEY = `PRODUCT_NEWS_${CAMPAIGN}`
 const KEY_PREFIX = `product-news:${CAMPAIGN}:`
+/** The news goes to the accounts that existed when it was decided, not to later sign-ups. */
+const SIGNED_UP_BEFORE = new Date('2026-12-31T15:51:00Z')
 
 /** The provider closes accounts above 4% bounces, so this stops well before. */
 const MAX_BOUNCE_RATE = 0.02
@@ -23,6 +25,7 @@ export async function findProductNewsRecipients(db: Db) {
   const [users, suppressions, deliveries, delivered] = await Promise.all([
     db.user.findMany({
       where: {
+        createdAt: { lt: SIGNED_UP_BEFORE },
         deactivatedAt: null,
         emailStatus: 'VALID',
         emailPreferences: {

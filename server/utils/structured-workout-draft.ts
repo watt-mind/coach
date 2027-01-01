@@ -1,3 +1,5 @@
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+
 export const workoutPlanDraftSchema = {
   type: 'object',
   properties: {
@@ -34,7 +36,11 @@ export const workoutPlanDraftSchema = {
             ]
           },
           durationSeconds: { type: 'integer', minimum: 1 },
-          distanceMeters: { type: 'integer', minimum: 1 },
+          distanceMeters: {
+            type: 'integer',
+            minimum: 1,
+            description: 'Distance of one rep, never the total of all reps.'
+          },
           reps: { type: 'integer', minimum: 1, maximum: 50 },
           cadence: { type: 'integer', minimum: 1 },
           stroke: {
@@ -209,7 +215,22 @@ function compileDraftTarget(target: WorkoutPlanDraftTarget | undefined) {
   }
 }
 
-function compileDraftStep(step: WorkoutPlanDraftStep): any {
+/** Faster than anyone swims from one send-off to the next, in metres per second. */
+const IMPOSSIBLE_SWIM_SPEED = 2
+/** Shorter than any pool length, 25 yards included. */
+const MIN_SWIM_REP_METERS = 22
+
+/** The model sometimes gives a set such as 8 x 50 m as 8 reps of 400 m, which its send-off gives away. */
+function repDistanceMeters({ distanceMeters, reps, sendoffSeconds, steps }: WorkoutPlanDraftStep) {
+  const distance = Number(distanceMeters)
+  if (!(Number(reps) > 1) || !(Number(sendoffSeconds) > 0) || steps?.length) return distance
+  const reachable = Number(sendoffSeconds) * IMPOSSIBLE_SWIM_SPEED
+  const ofOneRep = distance / Number(reps)
+  const fits = ofOneRep >= MIN_SWIM_REP_METERS && ofOneRep <= reachable
+  return distance > reachable && fits ? ofOneRep : distance
+}
+
+function compileDraftStep(step: WorkoutPlanDraftStep, isSwim: boolean): any {
   const compiled: Record<string, any> = {
     type: step.type,
     name: step.name || step.type
@@ -220,7 +241,7 @@ function compileDraftStep(step: WorkoutPlanDraftStep): any {
     compiled.durationSeconds = Math.round(step.durationSeconds)
   }
   if (typeof step.distanceMeters === 'number' && step.distanceMeters > 0) {
-    compiled.distance = Math.round(step.distanceMeters)
+    compiled.distance = Math.round(isSwim ? repDistanceMeters(step) : step.distanceMeters)
   }
   if (typeof step.reps === 'number' && step.reps > 1) compiled.reps = Math.round(step.reps)
   if (typeof step.cadence === 'number' && step.cadence > 0)
@@ -249,19 +270,23 @@ function compileDraftStep(step: WorkoutPlanDraftStep): any {
   Object.assign(compiled, compileDraftTarget(step.target))
 
   if (Array.isArray(step.steps) && step.steps.length > 0) {
-    compiled.steps = step.steps.map((child) => compileDraftStep(child))
+    compiled.steps = step.steps.map((child) => compileDraftStep(child, isSwim))
   }
 
   return compiled
 }
 
-export function compileWorkoutPlanDraftToStructure(draft: WorkoutPlanDraft) {
+export function compileWorkoutPlanDraftToStructure(
+  draft: WorkoutPlanDraft,
+  workoutType?: string | null
+) {
+  const isSwim = normalizeWorkoutSport(workoutType) === 'swim'
   const safeDraft = clone(draft || { coachInstructions: '', steps: [] })
   return {
     description: typeof safeDraft.description === 'string' ? safeDraft.description : undefined,
     coachInstructions: safeDraft.coachInstructions || '',
     steps: Array.isArray(safeDraft.steps)
-      ? safeDraft.steps.map((step) => compileDraftStep(step))
+      ? safeDraft.steps.map((step) => compileDraftStep(step, isSwim))
       : []
   }
 }
