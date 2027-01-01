@@ -756,7 +756,12 @@ describe('Dashboard server data on hydration', () => {
     vi.unstubAllGlobals()
   })
 
-  async function hydrate(age: number, skew = 0, type = 'navigate') {
+  async function hydrate(
+    age: number,
+    skew = 0,
+    type = 'navigate',
+    stubs: Record<string, Component> = {}
+  ) {
     useState('dashboard-render').value = {
       accountId: 'a',
       athleteId: 'a',
@@ -769,7 +774,7 @@ describe('Dashboard server data on hydration', () => {
     vi.spyOn(performance, 'now').mockReturnValue(100 + age)
     await flushPromises()
     fetch.mockClear()
-    return mountPage()
+    return mountPage(stubs)
   }
 
   it.each([0, -120000, 120000])('reuses a slow fresh page with clock offset %i', async (skew) => {
@@ -806,6 +811,30 @@ describe('Dashboard server data on hydration', () => {
       await flushPromises()
       expect(store.todayRecommendation).toEqual({ id: 'updated' })
     } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('draws the cards the server had no answer for as loading, until the browser has it', async () => {
+    const delivered = useState<string[]>('page:today:delivered')
+    delivered.value = ['events', 'pmc']
+    const drawn: Record<string, boolean[]> = { activity: [], upcoming: [], nutrition: [] }
+    const card = (name: string) =>
+      defineComponent({
+        props: ['loading'],
+        setup: (props) => () => void drawn[name]!.push(Boolean(props.loading))
+      })
+    const wrapper = await hydrate(100, 0, 'navigate', {
+      DashboardRecentActivityCard: card('activity'),
+      DashboardNextUpCard: card('upcoming'),
+      DashboardNutritionFuelingCard: card('nutrition')
+    })
+    try {
+      for (const [name, loading] of Object.entries(drawn)) {
+        expect([name, loading[0], loading.at(-1)]).toEqual([name, true, false])
+      }
+    } finally {
+      delivered.value = []
       wrapper.unmount()
     }
   })

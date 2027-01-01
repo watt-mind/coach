@@ -23,6 +23,23 @@ describe('createServerReads', () => {
     await expect(Promise.all([reads.read('1'), vi.runAllTimersAsync()])).rejects.toThrow('in time')
   })
 
+  it('asks nothing any more once the time is up, until the page starts its own', async () => {
+    const asked: string[] = []
+    const reads = createServerReads((url) => {
+      asked.push(url)
+      return after(10, url)
+    })
+    void reads.read('frame')
+    await vi.advanceTimersByTimeAsync(1500)
+    await expect(reads.read('late')).rejects.toThrow('No answer in time from late')
+    expect(asked).toEqual(['frame'])
+
+    reads.restart()
+    const page = reads.read('page')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(await page).toBe('page')
+  })
+
   it('runs a few at a time, and a late one keeps its place', async () => {
     let running = 0
     let most = 0

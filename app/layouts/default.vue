@@ -57,6 +57,7 @@
       await Promise.all([userStore.fetchUser(), userStore.fetchProfile()])
     }
   })
+  if (import.meta.server && user.value) useServerReads().restart()
 
   onMounted(() => {
     if (!userStore.user) {
