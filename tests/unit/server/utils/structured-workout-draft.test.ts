@@ -185,4 +185,17 @@ describe('structured workout draft compiler', () => {
     })
     expect(steps[0]).toMatchObject({ primaryTarget: 'rpe', rpe: 7.5 })
   })
+
+  it.each([
+    ['the total of a set', { distanceMeters: 400, reps: 8, sendoffSeconds: 90 }, 50],
+    ['one rep', { distanceMeters: 100, reps: 8, sendoffSeconds: 120 }, 100],
+    ['a set without a send-off', { distanceMeters: 400, reps: 8, restSeconds: 20 }, 400],
+    ['a single swim', { distanceMeters: 400, sendoffSeconds: 90 }, 400]
+  ])('reads the distance of %s', (_case, fields, distance) => {
+    const { steps } = compileWorkoutPlanDraftToStructure({
+      coachInstructions: '',
+      steps: [{ type: 'Active', ...fields }]
+    })
+    expect(steps[0]).toMatchObject({ distance })
+  })
 })
