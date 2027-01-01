@@ -25,4 +25,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (deactivatedAt) {
     return leaveDeactivatedSession(to, signOut)
   }
+
+  // The page holds the athlete's data: after signing out, Back must not bring it up again.
+  if (import.meta.server) useResponseHeader('Cache-Control').value = 'private, no-store'
 })

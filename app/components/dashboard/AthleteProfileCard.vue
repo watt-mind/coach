@@ -1278,10 +1278,10 @@
   // The server loads them for the first page
   const historyDelivered = usePageState<string | null>('today:history', () => null)
   if (import.meta.server) {
+    const reads = useServerReads()
     onServerPrefetch(async () => {
       if (!historyFetchKey.value) return
-      await fetchHistoryData()
-      historyDelivered.value = historyFetchKey.value
+      if (await reads.isComplete(fetchHistoryData)) historyDelivered.value = historyFetchKey.value
     })
   } else {
     if (historyFetchKey.value && historyDelivered.value !== historyFetchKey.value) {

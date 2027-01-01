@@ -148,6 +148,59 @@ describe('usePageData', () => {
     expect((wrapper.vm as any).data).toBeUndefined()
     wrapper.unmount()
   })
+
+  describe('after the server had no answer', () => {
+    const app = () => useNuxtApp() as any
+    const before: Record<string, unknown> = {}
+
+    /** Takes over a page that the server sent with an error in place of the data. */
+    async function takeOver(key: string, handler: () => Promise<unknown>) {
+      const shown: string[] = []
+      const Page = defineComponent({
+        setup() {
+          const { data, pending, error, status } = usePageData<any>(key, handler)
+          return () => {
+            const text = pending.value ? 'loading' : error.value ? 'failed' : data.value
+            shown.push(`${text} (${status.value})`)
+            return h('p')
+          }
+        }
+      })
+      Object.assign(before, {
+        isHydrating: app().isHydrating,
+        serverRendered: app().payload.serverRendered
+      })
+      app().payload.serverRendered = true
+      app().payload._errors[key] = { message: 'No answer in time' }
+      app().isHydrating = true
+      const opening = mountSuspended(Page)
+      await pass(500)
+      const wrapper = await opening
+      wrapper.unmount()
+      return shown
+    }
+    afterEach(() => {
+      app().isHydrating = before.isHydrating
+      app().payload.serverRendered = before.serverRendered
+    })
+
+    it('stays loading and asks again in the browser', async () => {
+      const handler = vi.fn(() => later('Hello', 100))
+      const shown = await takeOver('data-d', handler)
+      expect(handler).toHaveBeenCalledTimes(1)
+      expect([...new Set(shown)]).toEqual(['loading (pending)', 'Hello (success)'])
+    })
+
+    it('says so only when the browser has no answer either', async () => {
+      const handler = vi.fn(async () => {
+        await later('', 100)
+        throw new Error('offline')
+      })
+      const shown = await takeOver('data-e', handler)
+      expect(handler).toHaveBeenCalledTimes(1)
+      expect([...new Set(shown)]).toEqual(['loading (pending)', 'failed (error)'])
+    })
+  })
 })
 
 it('waits for every part of a page before it reports the failed one', async () => {

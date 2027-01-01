@@ -1,5 +1,6 @@
 import type { AsyncData, AsyncDataOptions } from '#app'
 import type { MaybeRefOrGetter } from 'vue'
+import { createServerReads } from '~/utils/server-reads'
 
 /**
  * How long opening a page waits for its data. Most answers are there by then, so the page appears
@@ -14,14 +15,21 @@ export function withinGrace(work: Promise<unknown>, graceMs = PAGE_GRACE_MS) {
 
 const STATE_PREFIX = 'page:'
 
-/** Slower answers don't hold up the page: the browser asks for them again. */
-const SERVER_TIMEOUT_MS = 1000
+/** The server's reads for the page it is drawing, which share one time limit. */
+export function useServerReads(): ReturnType<typeof createServerReads> {
+  const nuxtApp = useNuxtApp() as any
+  if (!nuxtApp._serverReads) {
+    nuxtApp._serverReads = createServerReads(useRequestFetch() as any)
+    // Also where a page works without the `auth` middleware, which sends the same
+    useResponseHeader('Cache-Control').value = 'private, no-store'
+  }
+  return nuxtApp._serverReads
+}
 
 /** `$fetch` for reading page data: on the server with the visitor's session and a time limit. */
 export function usePageFetch(): (url: string, options?: Record<string, unknown>) => Promise<any> {
   if (import.meta.client) return (url, options) => ($fetch as any)(url, options)
-  const request = useRequestFetch() as any
-  return (url, options) => request(url, { timeout: SERVER_TIMEOUT_MS, retry: 0, ...options })
+  return useServerReads().read
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -51,10 +59,16 @@ export function clearPageState() {
 export function usePageLoad(key: string, load: () => Promise<unknown>) {
   const loaded = usePageState(`${key}:loaded`, () => false)
   const nuxtApp = useNuxtApp()
+  const reads = import.meta.server ? useServerReads() : undefined
 
   async function run() {
     try {
-      if ((await load()) !== false) loaded.value = true
+      let result: unknown
+      // A part that the page can do without is loaded again too, when it had no answer
+      const isComplete = reads
+        ? await reads.isComplete(async () => (result = await load()))
+        : ((result = await load()), true)
+      if (result !== false && isComplete) loaded.value = true
     } catch (error) {
       console.error(`Failed to load ${key}:`, error)
     }
@@ -98,7 +112,8 @@ const remembered = new Map<string, unknown>()
 
 /**
  * `useAsyncData` for a page in the signed-in area: the last answer shows at once on return and is
- * loaded again behind it. `pending` is only true while there is nothing to show.
+ * loaded again behind it. `pending` is only true while there is nothing to show. What failed on the
+ * server is still pending: the browser loads it again.
  */
 export function usePageData<T>(
   key: MaybeRefOrGetter<string>,
@@ -130,6 +145,18 @@ export function usePageData<T>(
     if (isReturn) onMounted(() => void result.refresh())
   }
 
+  const isServersTurn = ref(import.meta.server || Boolean(nuxtApp.isHydrating))
+  if (import.meta.client && nuxtApp.isHydrating) {
+    onMounted(async () => {
+      if (result.error.value && result.data.value == null) await result.refresh()
+      isServersTurn.value = false
+    })
+  }
+  const error = computed(() => (isServersTurn.value ? undefined : result.error.value))
+  const status = computed(() =>
+    isServersTurn.value && result.status.value === 'error' ? 'pending' : result.status.value
+  )
+
   const last = shallowRef<{ key: string; data: T }>()
   watch(
     result.data,
@@ -145,9 +172,7 @@ export function usePageData<T>(
       result.data.value = value as any
     }
   })
-  const pending = computed(
-    () => data.value == null && ['pending', 'idle'].includes(result.status.value)
-  )
+  const pending = computed(() => data.value == null && ['pending', 'idle'].includes(status.value))
 
   const ready =
     import.meta.client && !nuxtApp.isHydrating ? withinGrace(result) : result.then(() => {})
@@ -155,8 +180,8 @@ export function usePageData<T>(
     data,
     pending,
     refreshing: computed(() => result.status.value === 'pending'),
-    status: result.status,
-    error: result.error,
+    status,
+    error,
     refresh: result.refresh
   }
   return Object.assign(

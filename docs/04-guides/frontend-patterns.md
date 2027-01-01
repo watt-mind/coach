@@ -216,14 +216,15 @@ Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-s
 A page appears once, complete. After that nothing moves, flickers or changes its value unless the athlete did something.
 
 - Page data loads through `app/composables/usePageLoad.ts`, never through a plain `$fetch` in `onMounted`. `usePageData()` replaces `useFetch`; `usePageState()` with `usePageLoad()` is for a function that loads several things. The server draws the data into the page; inside the app a page waits up to 250 ms for its data and then opens with its skeleton; on return it shows what it had and loads again behind it.
-- `usePageFetch()` in place of `$fetch` for these reads: on the server it has the visitor's session and a time limit. A load that throws on the server runs again in the browser, so rethrow with `if (import.meta.server) throw error` before showing an error or a toast.
+- `usePageFetch()` in place of `$fetch` for these reads: on the server it has the visitor's session, all reads of a page share one second, and at most four run at once. A load that fails or comes too late on the server runs again in the browser, so rethrow with `if (import.meta.server) throw error` before showing an error or a toast. Read what the page can't do without first.
 - `useBrowserLoad()` for content too large to send with the page, such as a recording.
-- An empty text, a zero or "nothing here" only after the answer has arrived. Until then `loading` or `pending` is true.
+- An empty text, a zero or "nothing here" only after the answer has arrived. Until then `loading` or `pending` is true. After a failure say so and offer to try again, never the empty text.
 - A skeleton is as tall as what replaces it (`<UiRowsSkeleton>` for tables). What may arrive late has its space reserved, or stands where it moves nothing. Badges on buttons are `absolute`.
 - `<ClientOnly>` only around a chart's canvas, inside a box of fixed height. Never around a page, a card or a button.
 - Charts are drawn at once, without growing.
-- The page is visible before the app runs. A click on a button in between is remembered and carried out (`app/utils/early-clicks.ts`), so nothing extra is needed.
+- The page is visible before the app runs. A click on a button in between is remembered and carried out once, unless a live part of the page already handled it (`app/utils/early-clicks.ts`), so nothing extra is needed.
 - No link or button inside another link: the browser takes them apart and the page redraws. Let the link cover its section (`after:absolute after:inset-0`) and lift the inner one with `relative z-10`.
+- Signed-in pages are sent with `private, no-store`, so the browser doesn't keep them: the `auth` middleware and `usePageFetch()` see to it.
 - Notices the athlete can close use `useClosedNotice()`: the server knows it is closed, so it does not show for a moment on every visit.
 
 ## Services and Their Data

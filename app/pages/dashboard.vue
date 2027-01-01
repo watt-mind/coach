@@ -783,13 +783,13 @@
     const profile = userStore.profile
     const stamp = dashboardRender(session.value?.user?.id, profile?.id, profile?.timezone)
     delivered.value = []
+    const reads = useServerReads()
     const [data] = await Promise.all([
       fetchDashboardToday(useRequestFetch(), connectLater.value),
       integrationStore.fetchStatus(),
       ...Object.entries(cardLoads).map(async ([name, load]) => {
         try {
-          await load()
-          delivered.value.push(name)
+          if (await reads.isComplete(load)) delivered.value.push(name)
         } catch {
           // The browser loads it again
         }
@@ -911,7 +911,6 @@
   }
 
   if (import.meta.server) {
-    useResponseHeader('Cache-Control').value = 'private, no-store'
     await loadOnServer()
   }
   hasInitialToday.value =
