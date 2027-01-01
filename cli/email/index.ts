@@ -13,7 +13,9 @@ import { EMAIL_TEMPLATE_REGISTRY } from '../../server/utils/email-template-regis
 import redactOrphanedCommand from './redact-orphaned'
 import productNewsCommand from './product-news'
 import { localizedEmailProps } from '../../server/utils/email-body-i18n'
-import { formatEmailDistance } from '../../server/utils/workout-insight-email'
+import { resolveEmailSubject } from '../../server/utils/email-i18n'
+import { buildWorkoutEmailProps } from '../../server/utils/workout-insight-email'
+import { EMAIL_ATHLETE_SELECT, EMAIL_WORKOUT_SELECT } from '../../server/utils/workout-email-data'
 import { allowsAutomaticAi } from '../../server/utils/ai-consent'
 
 const emailCommand = new Command('email')
@@ -113,123 +115,56 @@ emailCommand
 
 emailCommand
   .command('send-workout-received-test')
-  .description('Send a WorkoutReceived-style test email from an existing workout ID')
+  .description('Send yourself the email about an existing workout')
   .requiredOption('--workout-id <id>', 'Workout ID')
   .requiredOption('--to <email>', 'Recipient email')
   .option('--subject <subject>', 'Override email subject')
   .option('--from <email>', 'Sender email (overrides env var)')
-  .option('--prod', 'Use DATABASE_URL_PROD instead of default DATABASE_URL')
-  .option('--site-url <url>', 'Workout link base URL', 'https://coachwatts.com')
+  .option('--lang <code>', "Language of the email, instead of the athlete's own")
   .action(
     async (options: {
       workoutId: string
       to: string
       subject?: string
       from?: string
-      prod?: boolean
-      siteUrl: string
+      lang?: string
     }) => {
-      const targetDatabaseUrl = options.prod
-        ? process.env.DATABASE_URL_PROD
-        : process.env.DATABASE_URL
-      if (!targetDatabaseUrl) {
-        console.error(
-          chalk.red(options.prod ? 'DATABASE_URL_PROD is not set' : 'DATABASE_URL is not set')
-        )
-        process.exit(1)
-      }
-
-      let db: PrismaClient = prisma as unknown as PrismaClient
-      let pool: pg.Pool | null = null
-
-      if (options.prod) {
-        console.log(chalk.yellow('Using PRODUCTION database (DATABASE_URL_PROD)'))
-        pool = new pg.Pool({ connectionString: targetDatabaseUrl })
-        const adapter = new PrismaPg(pool)
-        db = new PrismaClient({ adapter })
-      } else {
-        console.log(chalk.blue('Using default database (DATABASE_URL)'))
-      }
-
       try {
-        const workout = await db.workout.findUnique({
+        const workout = await prisma.workout.findUnique({
           where: { id: options.workoutId },
-          select: {
-            id: true,
-            userId: true,
-            title: true,
-            durationSec: true,
-            distanceMeters: true,
-            averageHr: true,
-            averageWatts: true,
-            tss: true,
-            user: {
-              select: {
-                name: true,
-                distanceUnits: true
-              }
-            }
-          }
+          select: { ...EMAIL_WORKOUT_SELECT, user: { select: EMAIL_ATHLETE_SELECT } }
         })
-
         if (!workout) {
           console.error(chalk.red(`Workout not found: ${options.workoutId}`))
           process.exit(1)
         }
 
-        const distanceDisplay = formatEmailDistance(
-          workout.distanceMeters,
-          workout.user?.distanceUnits
-        )
-        const athleteName = workout.user?.name || 'Athlete'
-        const workoutUrl = `${options.siteUrl.replace(/\/$/, '')}/workouts/${workout.id}`
-
-        const subject = options.subject || `[Test] Workout Synced: ${workout.title}`
-
-        const emailDir = resolve(process.cwd(), 'app/emails')
-        const renderer = config(emailDir, { verbose: false })
-        const siteUrl = options.siteUrl.replace(/\/$/, '')
+        const lang = options.lang || workout.user.uiLanguage || 'en'
         const props = {
-          siteUrl,
-          name: athleteName,
-          workoutId: workout.id,
-          workoutTitle: workout.title || 'Workout',
-          durationMinutes: workout.durationSec ? Math.round(workout.durationSec / 60) : undefined,
-          distanceValue: distanceDisplay?.value,
-          distanceUnitLabel: distanceDisplay?.unitLabel,
-          averageHr: workout.averageHr || undefined,
-          averageWatts: workout.averageWatts || undefined,
-          tss: workout.tss ? Math.round(workout.tss) : undefined,
-          workoutUrl,
-          shareUrl: `${siteUrl}/workouts/${workout.id}?share=true`,
-          chatUrl: `${siteUrl}/chat?workoutId=${workout.id}`
+          siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com',
+          ...(await buildWorkoutEmailProps(workout, { ...workout.user, uiLanguage: lang }))
         }
-        const rendered = await renderer.render('WorkoutReceived.vue', {
-          props: { ...props, ...localizedEmailProps('WorkoutReceived', 'en', props) }
+        const renderer = config(resolve(process.cwd(), 'app/emails'), { verbose: false })
+        const { html, text } = await renderer.render('WorkoutReceived.vue', {
+          props: { ...props, ...localizedEmailProps('WorkoutReceived', lang, props) }
         })
-
-        const html = rendered.html
-        const text = rendered.text
 
         console.log(chalk.blue(`Sending test email for workout ${workout.id} to ${options.to}...`))
         const response = await sendEmail({
           to: options.to,
           from: options.from,
-          subject,
+          subject:
+            options.subject ||
+            `[Test] ${resolveEmailSubject('WorkoutReceived', lang, undefined, props)}`,
           html,
           text
         })
 
-        console.log(chalk.green('WorkoutReceived test email sent successfully!'))
+        console.log(chalk.green('Workout test email sent successfully!'))
         console.log(response)
       } catch (error: any) {
         console.error(chalk.red('Failed to send workout test email:'), error.message)
         process.exit(1)
-      } finally {
-        if (pool) {
-          await db.$disconnect()
-          await pool.end()
-        }
       }
 
       process.exit(0)
@@ -479,37 +414,6 @@ emailCommand
       subject: 'Welcome to Coach Watts!',
       props: {
         name: user.name || 'Athlete',
-        unsubscribeUrl: 'https://app.coachwatts.com/settings/profile'
-      }
-    })
-
-    console.log('Task triggered successfully! Check the Admin > Emails page.')
-    process.exit(0)
-  })
-
-emailCommand
-  .command('queue-analysis')
-  .description('Queue a test Workout Analysis email')
-  .argument('<userId>', 'User ID')
-  .action(async (userId) => {
-    const user = await prisma.user.findUnique({ where: { id: userId } })
-    if (!user) {
-      console.error(`User ${userId} not found`)
-      return
-    }
-
-    console.log(`Queueing Workout Analysis email for ${user.email}...`)
-
-    await queueEmailTask({
-      userId: user.id,
-      templateKey: 'WorkoutAnalysisReady',
-      eventKey: 'CLI_TEST_ANALYSIS',
-      audience: 'ENGAGEMENT',
-      subject: 'Workout Analysis Ready: Threshold Intervals',
-      props: {
-        name: user.name || 'Athlete',
-        workoutTitle: 'Threshold Intervals',
-        overallScore: 8,
         unsubscribeUrl: 'https://app.coachwatts.com/settings/profile'
       }
     })

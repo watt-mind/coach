@@ -128,6 +128,14 @@
     }
   },
   {
+    "id": "queue-workout-email",
+    "maxDuration": 300,
+    "queue": {
+      "name": "email-queue",
+      "concurrencyLimit": 10
+    }
+  },
+  {
     "id": "send-email",
     "maxDuration": 300,
     "retry": {
