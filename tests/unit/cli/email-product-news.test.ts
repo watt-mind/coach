@@ -42,6 +42,7 @@ describe('product news', () => {
     const recipients = await findProductNewsRecipients(db as any)
     expect(recipients.map(({ id }) => id)).toEqual(['recent', 'old', 'new'])
     expect(findUsers.mock.calls[0]![0].where).toMatchObject({
+      createdAt: { lt: new Date('2026-12-31T15:51:00Z') },
       deactivatedAt: null,
       emailStatus: 'VALID',
       emailPreferences: {
