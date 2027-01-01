@@ -1094,7 +1094,7 @@ OUTPUT JSON matching the schema.`
             hasDescription: Boolean((draft as any)?.description),
             hasCoachInstructions: Boolean((draft as any)?.coachInstructions)
           })
-          structure = compileWorkoutPlanDraftToStructure(draft as any)
+          structure = compileWorkoutPlanDraftToStructure(draft as any, workout.type)
           console.log('[AdjustStructuredWorkout] Compact draft compiled to structure', {
             entityId,
             attempt,

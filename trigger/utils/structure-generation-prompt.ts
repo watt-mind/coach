@@ -338,6 +338,7 @@ export function buildSportSpecificInstructions(params: {
   if (family === 'Swim') {
     return `FOR SWIMMING:
 - Prefer distanceMeters; use stroke, equipment, sendoffSeconds, restSeconds, targetSplit, cssPercent when relevant.
+- With reps, distanceMeters and sendoffSeconds are those of one rep: 8 x 50 m is reps 8, distanceMeters 50, never 400.
 - One intensity cue per step when possible; drills may omit targets if send-off/rest defines the task.
 - Total session time must land near planned duration; sanity-check before returning.`
   }
