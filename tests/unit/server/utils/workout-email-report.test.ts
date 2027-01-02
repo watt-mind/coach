@@ -337,4 +337,9 @@ describe('what a coach would say', () => {
   it('leaves out an average from the minutes before a strap stopped', () => {
     expect(report('broken-sensors').stats.map(({ label }) => label)).not.toContain('Avg heart rate')
   })
+
+  it('promises comparisons only while it shows none', () => {
+    expect(titles(report('new-athlete'))).toContain('Comparisons start soon')
+    expect(titles(report('intervals', { isNew: true }))).not.toContain('Comparisons start soon')
+  })
 })
