@@ -64,6 +64,15 @@
       .cw-text { color: #d0d6d2 !important; }
       .cw-muted { color: #a9b2ac !important; }
       .cw-link { color: #6cbd96 !important; }
+      .cw-bar { background-color: #38413c !important; }
+      .cw-bar-now { background-color: #6cbd96 !important; }
+      .cw-zone-0 { background-color: #58a883 !important; }
+      .cw-zone-1 { background-color: #7aabee !important; }
+      .cw-zone-2 { background-color: #e8c367 !important; }
+      .cw-zone-3 { background-color: #e68a45 !important; }
+      .cw-zone-4 { background-color: #cf5560 !important; }
+      .cw-zone-5 { background-color: #9c8ae6 !important; }
+      .cw-zone-6 { background-color: #e089ad !important; }
       .cw-button { background-color: #6cbd96 !important; color: #0d2b1f !important; }
     }
   `

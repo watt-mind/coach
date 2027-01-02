@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
-import { queueWorkoutInsightEmail } from '../../../../../server/utils/workout-insight-email'
+import { scheduleWorkoutReceivedEmail } from '../../../../../server/utils/workout-insight-email'
 
 const db = vi.hoisted(() => ({ saved: [] as string[], isPlanFailing: false }))
 
@@ -32,7 +32,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 vi.mock('../../../../../server/utils/workout-insight-email', () => ({
-  queueWorkoutInsightEmail: vi.fn(async () => db.saved.push('email'))
+  scheduleWorkoutReceivedEmail: vi.fn(async () => db.saved.push('email'))
 }))
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 
@@ -60,7 +60,7 @@ describe('creating a workout that completes its plan', () => {
       message: 'Workout and planned workout must be on the same day to link.'
     })
     expect(db.saved).toEqual([])
-    expect(queueWorkoutInsightEmail).not.toHaveBeenCalled()
+    expect(scheduleWorkoutReceivedEmail).not.toHaveBeenCalled()
   })
   it('saves both together and starts the jobs afterwards', async () => {
     await workoutRepository.create(data, { completePlanned: true })
@@ -74,7 +74,7 @@ describe('creating a workout that completes its plan', () => {
     await expect(workoutRepository.create(data, { completePlanned: true })).rejects.toThrow()
 
     expect(db.saved).toEqual([])
-    expect(queueWorkoutInsightEmail).not.toHaveBeenCalled()
+    expect(scheduleWorkoutReceivedEmail).not.toHaveBeenCalled()
   })
 
   it('saves and queues nothing when the stored plan is refused', async () => {
