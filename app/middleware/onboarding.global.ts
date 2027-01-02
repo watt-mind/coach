@@ -15,6 +15,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const user = data.value?.user as
     | {
         termsAcceptedAt?: string | null
+        isDeveloperAccount?: boolean
         deactivatedAt?: string | Date | null
       }
     | undefined
@@ -26,7 +27,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const termsAccepted = !!user?.termsAcceptedAt
 
   if (!termsAccepted) {
-    if (to.path === '/onboarding') return
+    if (to.path === '/onboarding' || to.path === '/onboarding/developer') return
 
     if (to.path === '/terms' || to.path === '/privacy') return
 
@@ -40,6 +41,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
       redirect ? { path: '/onboarding', query: { redirect } } : { path: '/onboarding' }
     )
   }
+
+  if (to.path === '/onboarding/developer') return navigateTo('/developer')
+
+  // A developer account gives the health consent here to become an athlete account.
+  if (to.path === '/onboarding' && user?.isDeveloperAccount) return
 
   if (to.path === '/onboarding' && to.query.testing !== '1') {
     const redirect = sanitizeCallbackUrl(to.query.redirect)

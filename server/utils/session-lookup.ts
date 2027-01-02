@@ -20,6 +20,8 @@ export const SESSION_LOOKUP_SELECT = {
       language: true,
       uiLanguage: true,
       termsAcceptedAt: true,
+      healthConsentAcceptedAt: true,
+      developerStatementAcceptedAt: true,
       deactivatedAt: true
     }
   }
@@ -42,6 +44,8 @@ export interface CachedSessionLookup {
       language: string | null
       uiLanguage: string | null
       termsAcceptedAt: Date | null
+      healthConsentAcceptedAt: Date | null
+      developerStatementAcceptedAt: Date | null
       deactivatedAt: Date | null
     }
   } | null

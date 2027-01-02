@@ -79,5 +79,17 @@
   "setup_insight_retry": "Erneut versuchen",
   "setup_insight_off_title": "KI ist ausgeschaltet",
   "setup_insight_off_desc": "Erlaube KI in den Einstellungen, um deine ersten Erkenntnisse zu erhalten.",
-  "setup_insight_open_ai_settings": "KI-Einstellungen öffnen"
+  "setup_insight_open_ai_settings": "KI-Einstellungen öffnen",
+  "developer": {
+    "title": "Entwicklerkonto einrichten",
+    "subtitle": "Für alle, die eine App bauen, die sich mit Coach Watts verbindet. Du trainierst nicht mit diesem Konto, deshalb fragen wir nicht nach deiner Gesundheit.",
+    "statement_label": "Ich verwende nur Testdaten (erforderlich)",
+    "statement_help": "Ich nutze dieses Konto nur, um eine App zu entwickeln und zu testen. Ich füge nur erfundene Workouts und andere Testdaten hinzu, niemals Trainings- oder Gesundheitsdaten echter Personen, auch nicht meine eigenen. Niemand trainiert nach dem, was Coach Watts dazu sagt.",
+    "limits": "Mit einem Entwicklerkonto kannst du keine Dienste wie Garmin oder Strava verbinden und die mobile App nicht nutzen. Du kannst es später in ein Athletenkonto umwandeln.",
+    "submit": "Entwicklerkonto erstellen",
+    "athlete_link": "Ich möchte mit Coach Watts trainieren",
+    "signup_link": "Du baust eine App? Entwicklerkonto einrichten",
+    "switch_hint": "Das ist ein Entwicklerkonto für Testdaten. Stimme beiden Punkten zu, um es in ein Athletenkonto umzuwandeln. Hinzugefügte Test-Workouts bleiben erhalten, bis du sie löschst.",
+    "keep_link": "Entwicklerkonto behalten"
+  }
 }

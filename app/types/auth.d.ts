@@ -6,6 +6,7 @@ declare module 'next-auth' {
       id: string
       isAdmin: boolean
       termsAcceptedAt: string | null
+      isDeveloperAccount?: boolean
       timezone: string | null
       deactivatedAt: string | null
     } & DefaultSession['user']

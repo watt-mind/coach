@@ -223,4 +223,24 @@ describe('session lookup deduplication and auth middleware (CW-1316)', () => {
     const req3 = { method: 'GET', headers: {}, cookies: {}, context: {} } as any
     expect(await getServerSession(req3)).toBeNull()
   })
+
+  it('keeps services out of developer accounts, also for a coach who acts as one', async () => {
+    const connect = (path: string, user: object, headers = {}) => {
+      baseSessionMock.mockResolvedValue({ user: { id: 'coach-1', deactivatedAt: null } })
+      userFindUniqueMock.mockResolvedValue({ id: 'athlete-1', ...user })
+      return getServerSession({ path, headers, cookies: {}, context: {} } as any)
+    }
+    const developer = { developerStatementAcceptedAt: new Date(), healthConsentAcceptedAt: null }
+    const athlete = { ...developer, healthConsentAcceptedAt: new Date() }
+    const actAs = { 'x-act-as-user': 'athlete-1' }
+    const refused = { statusCode: 403 }
+
+    const path = '/api/integrations/intervals'
+    await expect(connect(path, developer)).rejects.toMatchObject(refused)
+    await expect(connect(`${path}/?x=a.js`, developer)).rejects.toMatchObject(refused)
+    await expect(connect(path, developer, actAs)).rejects.toMatchObject(refused)
+    await expect(connect(path, athlete, actAs)).resolves.toBeTruthy()
+    await expect(connect('/api/workouts', developer)).resolves.toBeTruthy()
+    expect(userFindUniqueMock.mock.calls.at(-2)![0].where).toEqual({ id: 'athlete-1' })
+  })
 })

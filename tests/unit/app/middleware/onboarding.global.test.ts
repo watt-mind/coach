@@ -9,6 +9,7 @@ import onboardingMiddleware from '~/middleware/onboarding.global'
 
 type MockUser = {
   termsAcceptedAt?: string | null
+  isDeveloperAccount?: boolean
   deactivatedAt?: string | Date | null
 }
 
@@ -216,4 +217,23 @@ describe('onboarding.global middleware', () => {
     expect(auth.signOut).not.toHaveBeenCalled()
     expect(navigateToMock).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['/onboarding/developer', null, false, undefined],
+    ['/dashboard', null, false, { path: '/onboarding', query: { redirect: '/dashboard' } }],
+    ['/onboarding/developer', '2027-01-01', true, '/developer'],
+    ['/onboarding/developer', '2027-01-01', false, '/developer'],
+    // The page where a developer gives the health consent.
+    ['/onboarding', '2027-01-01', true, undefined],
+    ['/dashboard', '2027-01-01', true, undefined]
+  ])(
+    'sends %s (terms %s, developer %s) to %o',
+    async (path, termsAcceptedAt, isDeveloperAccount, target) => {
+      authMockRef.current = buildAuthMock({ user: { termsAcceptedAt, isDeveloperAccount } })
+      const to = makeRoute(path)
+      await onboardingMiddleware(to, to)
+      if (target) expect(navigateToMock).toHaveBeenCalledWith(target)
+      else expect(navigateToMock).not.toHaveBeenCalled()
+    }
+  )
 })

@@ -77,7 +77,7 @@ Change a value there, not in a page.
 
 A screen that people open with a question starts with the answer to it, as a short sentence in `text-2xl font-semibold` (`sm:text-3xl` for the one of the page). What it rests on follows, and everything else comes below or behind a click.
 
-- **Today** answers "what do I do, and am I ready for it?" in one card: the coach's decision or the workout on the left, the readiness (`ReadinessPanel`) with the check-in on the right. Food and the next days follow.
+- **Today** answers "what do I do, and am I ready for it?" in one card: the coach's decision or the workout on the left, the readiness (`ReadinessPanel`) with the check-in on the right. Food and the next days follow. A day without a planned workout offers at most three to add with one tap (`useQuickAdd()`), each with its reason; `server/utils/today-idea-rules.ts` picks them by fixed rules. Whoever should rest sees them only after "Train anyway", and a workout done without a plan is shown as today's.
 - **A workout** answers "how did it go against the plan?" (`WorkoutVerdict`): the result in words, then at most four numbers, then what the coach says and what to do next time. `planResult()` in `app/utils/plan-vs-done.ts` gives the result before the coach has compared it; use it wherever a plan and its workout meet.
 - **A number with something to compare it to** shows that below it, small and muted: `planned 1:15:00`, `target 257 W`, `usual 71`. Not in a second table, and without a colour, because more is not always better.
 - **Only judge what is current.** A reading from another day is shown with its date and gets no verdict.

@@ -230,7 +230,28 @@ function repDistanceMeters({ distanceMeters, reps, sendoffSeconds, steps }: Work
   return distance > reachable && fits ? ofOneRep : distance
 }
 
-function compileDraftStep(step: WorkoutPlanDraftStep, isSwim: boolean): any {
+/**
+ * The model sometimes puts the work of a set on the repeat itself and only the rest inside it. The
+ * length of a repeat is that of its steps, so the work would be lost. It becomes the first step.
+ */
+function withWorkInsideRepeat(step: WorkoutPlanDraftStep, isSwim: boolean): WorkoutPlanDraftStep {
+  const { reps, steps, restSeconds, ...work } = step
+  const hasLength = Number(step.durationSeconds) > 0 || Number(step.distanceMeters) > 0
+  const onlyRests = !!steps?.length && steps.every((child) => child.type === 'Rest')
+  if (step.type !== 'Active' || !(Number(reps) > 1) || !hasLength || !onlyRests) return step
+
+  // Easy parts that alternate (jog, walk) with their total on the repeat lack no work.
+  const easyTotal = steps.reduce((sum, child) => sum + (Number(child.durationSeconds) || 0), 0)
+  if (steps.length > 1 && Number(step.durationSeconds) === Number(reps) * easyTotal) return step
+
+  if (isSwim && Number(work.distanceMeters) > 0) {
+    work.distanceMeters = repDistanceMeters({ ...step, steps: undefined })
+  }
+  return { type: step.type, name: step.name, reps, restSeconds, steps: [work, ...steps] }
+}
+
+function compileDraftStep(given: WorkoutPlanDraftStep, isSwim: boolean): any {
+  const step = withWorkInsideRepeat(given, isSwim)
   const compiled: Record<string, any> = {
     type: step.type,
     name: step.name || step.type

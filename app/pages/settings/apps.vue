@@ -24,6 +24,8 @@
         </UButton>
       </div>
     </header>
+    <DeveloperAccountNotice v-if="isDeveloperAccount" />
+
     <UAlert
       v-if="intervalsConnected && !stravaConnected && !intervalsStravaWarningDismissed"
       :title="t('apps_strava_sync_title')"
@@ -74,7 +76,7 @@
       ]"
     />
     <SettingsConnectedApps
-      v-else
+      v-else-if="!isDeveloperAccount"
       :intervals-connected="intervalsConnected"
       :intervals-ingest-workouts="intervalsIngestWorkouts"
       :whoop-connected="whoopConnected"
@@ -331,6 +333,11 @@
   const intervalsConnectError = useCookie<string | null>(INTERVALS_CONNECT_ERROR_COOKIE)
   const toast = useToast()
   const coachingStore = useCoachingStore()
+  const { data: session } = useAuth()
+  // A developer account can't connect services. A coach sees the apps of the athlete.
+  const isDeveloperAccount = computed(
+    () => !!session.value?.user?.isDeveloperAccount && !coachingStore.isCoachingMode
+  )
   const router = useRouter()
   const route = useRoute()
   const userStore = useUserStore()

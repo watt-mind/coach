@@ -110,5 +110,8 @@
   "client_secret_label": "Client secret",
   "redirect_invalid": "Voer volledige webadressen in, één per regel, bijvoorbeeld https://example.com/callback",
   "redirect_count": "Voer 1 tot 10 omleidingsadressen in",
-  "homepage_invalid": "Het adres van de startpagina moet beginnen met http, https of mailto"
+  "homepage_invalid": "Het adres van de startpagina moet beginnen met http, https of mailto",
+  "account_notice_title": "Ontwikkelaarsaccount: alleen testgegevens",
+  "account_notice_desc": "Voeg geen echte trainings- of gezondheidsgegevens toe. Diensten zoals Garmin of Strava en de mobiele app staan uit.",
+  "account_notice_switch": "Overstappen op een atletenaccount"
 }

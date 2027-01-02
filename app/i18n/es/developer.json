@@ -110,5 +110,8 @@
   "client_secret_label": "Client Secret",
   "redirect_invalid": "Introduce direcciones web completas, una por línea, como https://example.com/callback",
   "redirect_count": "Introduce entre 1 y 10 direcciones de redirección",
-  "homepage_invalid": "La dirección de la página principal debe empezar por http, https o mailto"
+  "homepage_invalid": "La dirección de la página principal debe empezar por http, https o mailto",
+  "account_notice_title": "Cuenta de desarrollador: solo datos de prueba",
+  "account_notice_desc": "No añadas datos reales de entrenamiento o de salud. Los servicios como Garmin o Strava y la app móvil están desactivados.",
+  "account_notice_switch": "Cambiar a una cuenta de atleta"
 }

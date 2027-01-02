@@ -41,6 +41,13 @@ describe('todayAnswer', () => {
     ).toBe(false)
   })
 
+  it('drops advice from before a workout that was not planned', () => {
+    const ride = { ...doneRide, unplannedUntil: '2027-01-02T10:00:00Z' }
+    const at = (createdAt: string) => todayAnswer([ride], advice('proceed', 0, { createdAt }))
+    expect(at('2027-01-02T07:00:00Z')).toMatchObject({ lead: 'done', adviceApplies: false })
+    expect(at('2027-01-02T11:00:00Z').adviceApplies).toBe(true)
+  })
+
   it('puts training before a rest entry', () => {
     expect(todayAnswer([rest, doneRide], null)).toMatchObject({ lead: 'done', main: doneRide })
     expect(todayAnswer([rest], null)).toMatchObject({ allDone: false, main: rest })
