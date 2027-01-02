@@ -1,3 +1,5 @@
+import type { TodayIdeas } from '#shared/today-ideas'
+
 /**
  * What the cards on Today that load for themselves show. Each card and the page call the same
  * function: the page to start all of them together, the card to show the answer.
@@ -91,6 +93,25 @@ export function useTodayWellness() {
   return { wellness, baselineDays, loadFailed, load }
 }
 
+/** What a day without a planned workout offers, and what was recorded on it without a plan. */
+export function useTodayIdeas(day: string) {
+  const fetchPage = usePageFetch()
+  const today = usePageState<TodayIdeas | null>(`today:ideas:${day}`, () => null)
+  // Shared, because the page starts the load that the card waits for
+  const loadFailed = usePageState(`today:ideas:${day}:failed`, () => false)
+  const load = usePageLoad(`today:ideas:${day}`, async () => {
+    try {
+      today.value = await fetchPage('/api/workouts/today-ideas')
+      loadFailed.value = false
+    } catch (error) {
+      // The card works without them
+      if (import.meta.client) loadFailed.value = true
+      throw error
+    }
+  })
+  return { today, loadFailed, load }
+}
+
 /** Starts the loads of the cards together. */
 export function useTodayCards(day: string) {
   return Promise.all([
@@ -98,6 +119,7 @@ export function useTodayCards(day: string) {
     useTodayAiConsent().load,
     useTodayEmailNotice().load,
     useTodayPlanProposal(day).load,
-    useTodayWellness().load
+    useTodayWellness().load,
+    useTodayIdeas(day).load
   ])
 }
