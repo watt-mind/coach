@@ -1,9 +1,11 @@
 import { formatPromptPace } from './ai-prompt-format'
+import { getUserLocalDate } from './date'
 import { calculateAerobicDecoupling } from './interval-detection'
 import { workoutEmailText, type WorkoutEmailText } from './workout-email-text'
 import { sampleCoverageSeconds } from '../../shared/sample-clock'
 import { calculateZoneSeconds, hasReadings, type Zone } from '../../shared/zone-times'
 import { sportFamily } from '../../shared/sport-family'
+import { isOutOfTraining } from '../../shared/training-load'
 import { splitPaceMeters, splitPaceText } from '../../shared/swim-pace'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
 import { selectComparableEfforts } from './efficiency-trends'
@@ -28,6 +30,8 @@ const BREAK_DAYS = 21
 /** Load per hour: 100 is an hour at threshold, 42 an hour at 65% of it. */
 const HARD_LOAD_PER_HOUR = 70
 const EASY_LOAD_PER_HOUR = 45
+/** As much as a hard session takes, however slowly it came together. */
+const LONG_LOAD = 120
 
 /** The colors of the seven zones, as `zones` in shared/colors/tokens.json. */
 const ZONE_COUNT = 7
@@ -65,6 +69,8 @@ export interface WorkoutEmailInput {
     watts?: (number | null)[] | null
     heartrate?: (number | null)[] | null
     distance?: (number | null)[] | null
+    /** Metres per second. */
+    speed?: (number | null)[] | null
   } | null
   powerZones?: Zone[]
   hrZones?: Zone[]
@@ -201,9 +207,9 @@ function paceOf(
 
 /** Metres per second that people reach over a whole session, in sports whose speed is a pace. */
 const PACE_LIMITS: Record<string, [slowest: number, fastest: number]> = {
-  Run: [0.8, 7],
+  Run: [1.2, 7],
   Swim: [0.25, 2.3],
-  Rowing: [0.8, 6.5]
+  Rowing: [1.5, 6.5]
 }
 const MAX_SPEED = 30
 
@@ -223,27 +229,75 @@ const MUSCLE_SPORT = /crossfit|hyrox|hiit|high.?intensity|climb|surf|^(workout|t
 const isMuscular = (type?: string | null) =>
   sportFamily(type) === 'Strength' || LIFT_SPORT.test(type ?? '') || MUSCLE_SPORT.test(type ?? '')
 
-/** What a session can be compared with: the motor of an e-bike makes it another sport than a ride. */
-function sportOf(type?: string | null) {
+/** Sports in which metres of climbing come from a lift, a motor, a machine or a drifting sensor. */
+const NO_CLIMBING = /^e-?\W?(mountain)?\W?bik|swim|row|paddl|kayak|canoe|surf|elliptical|equipment/i
+
+/** Kinds of a sport that say little about each other: their distance and pace differ by nature. */
+const KINDS: [RegExp, string][] = [
+  [/^e(mountain)?bik/, 'ebike'],
+  [/^(mountainbik|mtb)/, 'mountainbike'],
+  [/^virtual/, 'virtual'],
+  [/^trail/, 'trail'],
+  [/^openwater/, 'openwater'],
+  [/^(nordicski|crosscountryski)/, 'nordicski'],
+  [/^(alpineski|downhillski|ski$|skiing$)/, 'alpineski'],
+  [/^(hiit|highintensity)/, 'hiit']
+]
+
+function kindOf(type?: string | null) {
   const key = (type ?? '').toLowerCase().replace(/[^a-z]/g, '')
-  if (/^e(mountain)?bik/.test(key)) return 'ebike'
-  if (/^(nordicski|crosscountryski)/.test(key)) return 'nordicski'
-  return sportFamily(type) ?? key
+  return KINDS.find(([pattern]) => pattern.test(key))?.[1]
 }
 
-const sameSport = (a?: string | null, b?: string | null) => sportOf(a) === sportOf(b)
+const familyOf = (type?: string | null) =>
+  sportFamily(type) ?? kindOf(type) ?? (type ?? '').toLowerCase().replace(/[^a-z]/g, '')
+
+const sameFamily = (a?: string | null, b?: string | null) => familyOf(a) === familyOf(b)
+
+/** Whether two sessions can be compared with each other. */
+const sameSport = (a?: string | null, b?: string | null) =>
+  sameFamily(a, b) && kindOf(a) === kindOf(b)
 
 /** Leaves out what no body does, such as the jump of a lost GPS signal. */
 function withoutErrors<T extends WorkoutEmailSession>(session: T): T {
   const speed = (session.distanceMeters ?? 0) / (session.durationSec || 1)
   const fastest = PACE_LIMITS[sportFamily(session.type) ?? '']?.[1] ?? MAX_SPEED
-  const { averageHr, averageWatts } = session
+  const within = (value: number | null | undefined, lowest: number, highest: number) =>
+    value != null && value >= lowest && value <= highest ? value : null
+  const climb = within(session.elevationGain, 0, 10000)
   return {
     ...session,
     distanceMeters: speed > fastest ? null : session.distanceMeters,
-    averageHr: averageHr && averageHr >= 40 && averageHr <= 230 ? averageHr : null,
-    averageWatts: averageWatts && averageWatts <= 1000 ? averageWatts : null
+    averageHr: within(session.averageHr, 40, 230),
+    averageWatts: within(session.averageWatts, 1, 1000),
+    normalizedPower: within(session.normalizedPower, 1, 1000),
+    elevationGain: climb && climb / (session.durationSec / 3600) <= 3000 ? climb : null,
+    load: within(session.load, 0, 1500)
   }
+}
+
+const hasClimbing = (type?: string | null) =>
+  !LIFT_SPORT.test(type ?? '') && !NO_CLIMBING.test(type ?? '')
+
+function climbOf(meters: number, units: string | null | undefined, say: WorkoutEmailText) {
+  const isMiles = units === 'Miles'
+  return {
+    value: say.number(Math.round(meters * (isMiles ? FEET_PER_METER : 1))),
+    unit: isMiles ? 'ft' : 'm'
+  }
+}
+
+const localDay = (date: Date, timezone: string) =>
+  Math.round(getUserLocalDate(timezone, date).getTime() / DAY_MS)
+
+/**
+ * The load of a session, in the unit that most of the athlete's sessions have: one from TRIMP alone
+ * is on another scale, so the two can't be added up.
+ */
+function loadOf(entry: WorkoutEmailSession, { history, workout }: WorkoutEmailInput) {
+  const measured = [...history, workout].filter((session) => session.load)
+  const isTrimp = measured.filter((session) => session.isTrimp).length > measured.length / 2
+  return entry.load && Boolean(entry.isTrimp) !== isTrimp ? null : entry.load
 }
 
 /** Whether a sensor recorded at least half of the session, or it would be told from a small part. */
@@ -261,7 +315,9 @@ function hasRecording({ streams, workout }: WorkoutEmailInput, name: 'watts' | '
 /** The channel that tells how hard the session was: power with zones for it, else heart rate. */
 function pickChannel(input: WorkoutEmailInput) {
   const { streams, powerZones, hrZones, ftp, lthr } = input
-  if (hasRecording(input, 'watts') && powerZones?.length)
+  // Other types can come with the zones of cycling, which say nothing about a gym machine
+  const usesPower = ['Ride', 'Run', 'Rowing'].includes(sportFamily(input.workout.type) ?? '')
+  if (usesPower && hasRecording(input, 'watts') && powerZones?.length)
     return {
       metric: 'power' as const,
       time: streams!.time!,
@@ -284,7 +340,10 @@ type Channel = NonNullable<ReturnType<typeof pickChannel>>
 
 /** Zones in order, without the ones that lie across others, such as sweet spot. */
 function plainZones(zones: Zone[]) {
-  return zones.filter((zone, index) => index === 0 || zone.min >= zones[index - 1]!.max)
+  return zones.reduce<Zone[]>(
+    (kept, zone) => (!kept.length || zone.min >= kept.at(-1)!.max ? [...kept, zone] : kept),
+    []
+  )
 }
 
 const zoneColor = (index: number) => Math.min(index, ZONE_COUNT - 1)
@@ -370,11 +429,13 @@ function findIntensity(channel: Channel): Intensity | null {
   const total = sum(seconds)
   if (!total) return null
   const [easy, , tempo, threshold_, high] = seconds as [number, number, number, number, number]
-  if (high >= 8 * 60 || high / total >= 0.15) return 'high'
-  if (threshold_ + high >= 12 * 60 || (threshold_ + high) / total >= 0.25) return 'threshold'
+  if (high >= 8 * 60 || (high >= 4 * 60 && high / total >= 0.15)) return 'high'
+  const hard = threshold_ + high
+  if (hard >= 12 * 60 || (hard >= 6 * 60 && hard / total >= 0.25)) return 'threshold'
   if (tempo + threshold_ + high >= 20 * 60 && (tempo + threshold_ + high) / total >= 0.25)
     return 'tempo'
-  return easy / total >= 0.7 ? 'recovery' : 'endurance'
+  // Hours of easy work build endurance, and tire
+  return easy / total >= 0.7 && total <= 60 * 60 ? 'recovery' : 'endurance'
 }
 
 /** Records by how much they say about an athlete's shape; only the first ones are named. */
@@ -405,14 +466,14 @@ const RUN_NAMES: Record<string, string> = {
 }
 
 function findRecord(input: WorkoutEmailInput, say: WorkoutEmailText): Finding | null {
-  const known = input.history.filter((entry) => sameSport(entry.type, input.workout.type))
+  const known = input.history.filter((entry) => sameFamily(entry.type, input.workout.type))
   if (known.length < MIN_HISTORY) return null
   const records = (input.records ?? [])
     .map((record) => ({
       ...record,
       base: record.type.replace(/^(RUN|OTHER|WHEELCHAIR|HANDCYCLE)_(?=POWER)/, '')
     }))
-    .filter((record) => RECORD_ORDER.includes(record.base))
+    .filter((record) => RECORD_ORDER.includes(record.base) && record.value > 0)
     .sort((a, b) => RECORD_ORDER.indexOf(a.base) - RECORD_ORDER.indexOf(b.base))
   const [best, ...others] = records
   if (!best) return null
@@ -455,12 +516,14 @@ function findLongest(input: WorkoutEmailInput, say: WorkoutEmailText): Finding |
   // An indoor ride often has no distance, so then the time has to tell
   const byDistance =
     (hasPace(workout.type) || sportFamily(workout.type) === 'Ride') &&
+    !['trail', 'ebike'].includes(kindOf(workout.type) ?? '') &&
     Boolean(workout.distanceMeters) &&
     earlier.filter((entry) => entry.distanceMeters).length >= earlier.length / 2
   const size = (entry: WorkoutEmailSession) =>
     byDistance ? (entry.distanceMeters ?? 0) : entry.durationSec
   const own = size(workout)
-  if (!own || sportFamily(workout.type) === 'Strength') return null
+  // Hours on the slopes, at the crag or in the gym are mostly breaks
+  if (!own || isMuscular(workout.type)) return null
   const asLong = earlier.filter((entry) => size(entry) >= own * 0.97)
   const since = asLong.length
     ? Math.max(...asLong.map((entry) => entry.date.getTime()))
@@ -477,7 +540,7 @@ function findLongest(input: WorkoutEmailInput, say: WorkoutEmailText): Finding |
     key: 'longest',
     leads: true,
     title: say(
-      sportFamily(workout.type) === 'Ride'
+      sportFamily(workout.type) === 'Ride' && kindOf(workout.type) !== 'ebike'
         ? 'longest_ride'
         : sportFamily(workout.type) === 'Run'
           ? 'longest_run'
@@ -538,7 +601,7 @@ function findEfficiency(
 /** The first session of a sport after weeks without it. */
 function findReturn(input: WorkoutEmailInput, say: WorkoutEmailText): Finding | null {
   const { workout, history } = input
-  const earlier = history.filter((entry) => sameSport(entry.type, workout.type))
+  const earlier = history.filter((entry) => sameFamily(entry.type, workout.type))
   if (earlier.length < MIN_COMPARABLE) return null
   const dates = earlier.map((entry) => entry.date.getTime()).sort((x, y) => x - y)
   const days = Math.round((workout.date.getTime() - dates.at(-1)!) / DAY_MS)
@@ -561,7 +624,10 @@ function findFaster(input: WorkoutEmailInput, say: WorkoutEmailText): Finding | 
     sportFamily(entry.type) !== 'Run' ||
     (entry.elevationGain ?? 0) / (entry.distanceMeters! / 1000) <= 15
   const counts = (entry: WorkoutEmailSession) =>
-    isPace(entry.type, speed(entry)) && entry.durationSec >= 15 * 60 && isFlat(entry)
+    kindOf(entry.type) !== 'trail' &&
+    isPace(entry.type, speed(entry)) &&
+    entry.durationSec >= 15 * 60 &&
+    isFlat(entry)
   if (!counts(workout)) return null
   const similar = history.filter(
     (entry) =>
@@ -599,9 +665,13 @@ function findEvenness(
   input: WorkoutEmailInput,
   say: WorkoutEmailText
 ): Finding | null {
-  const byPower = efforts.every((effort) => effort.watts)
+  const hasPaces = efforts.every(({ speed }) => isPace(input.workout.type, speed ?? 0))
+  // Runners think in pace, also those whose watch estimates power
+  const byPower =
+    efforts.every((effort) => effort.watts) &&
+    !(hasPaces && sportFamily(input.workout.type) === 'Run')
   // The speed of a ride or a ski tour says more about the terrain than about the athlete
-  if (!byPower && !efforts.every(({ speed }) => isPace(input.workout.type, speed ?? 0))) return null
+  if (!byPower && (!hasPaces || kindOf(input.workout.type) === 'trail')) return null
   const values = efforts.map((effort) => (byPower ? effort.watts : effort.speed) ?? 0)
   if (!values.length || values.some((value) => !value)) return null
   const show = (value: number) =>
@@ -610,17 +680,23 @@ function findEvenness(
       : paceOf(input.workout, value, input.distanceUnits)
   const spread = (Math.max(...values) - Math.min(...values)) / average(values)
   const change = values.at(-1)! / values[0]! - 1
+  const seconds = median(efforts.map((effort) => effort.seconds))
   const params = {
     count: efforts.length,
-    length: effortLength(median(efforts.map((effort) => effort.seconds))),
+    seconds,
+    length: effortLength(seconds),
     value: show(average(values)),
     first: show(values[0]!),
     last: show(values.at(-1)!),
     percent: Math.round(Math.abs(change) * 100)
   }
-  if (change <= -0.06)
+  const half = Math.floor(values.length / 2)
+  const isRising = average(values.slice(-half)) > average(values.slice(0, half))
+  // All-out sprints fade by nature
+  if (change <= -0.06 && params.seconds >= 90)
     return { key: 'efforts', title: say('fade_title'), text: say('fade_text', params) }
-  if (change >= 0.04)
+  // Much more at the end means that the first ones were too easy
+  if (change >= 0.04 && change <= 0.15 && isRising)
     return {
       key: 'efforts',
       leads: true,
@@ -641,44 +717,135 @@ function findEvenness(
   return { key: 'efforts', title: say('efforts_title', params), text: say('efforts_text', params) }
 }
 
-/** Heart rate against power over both halves, for steady sessions that were long enough. */
+/** Heart rate against power, or the pace of a run, over both halves of a long steady session. */
 function findDrift(
   input: WorkoutEmailInput,
   intensity: Intensity | null,
   say: WorkoutEmailText
 ): Finding | null {
   const { workout, streams } = input
+  if (intensity !== 'endurance' && intensity !== 'tempo') return null
+  const isRun = sportFamily(workout.type) === 'Run'
+  if (!hasRecording(input, 'heartrate') || workout.durationSec < (isRun ? 50 : 60) * 60) return null
   const { averageWatts, normalizedPower } = workout
-  if (!streams?.time || !streams.watts || !streams.heartrate || workout.durationSec < 60 * 60)
-    return null
-  if (intensity === 'high' || intensity === 'threshold' || !averageWatts) return null
-  if (normalizedPower && normalizedPower / averageWatts > 1.15) return null
+  const climb = (workout.elevationGain ?? 0) / ((workout.distanceMeters || 1) / 1000)
+  let values: (number | null)[] | null | undefined
+  if (isRun) {
+    if (climb > 15 || kindOf(workout.type) === 'trail' || similarEfforts(input.efforts).length)
+      return null
+    values = streams?.speed
+  } else {
+    if (!averageWatts || !hasRecording(input, 'watts')) return null
+    if (normalizedPower && normalizedPower / averageWatts > 1.1) return null
+    values = streams?.watts
+  }
+  if (values?.length !== streams!.time!.length) return null
   const drift = calculateAerobicDecoupling(
-    streams.time,
-    streams.watts as number[],
-    streams.heartrate as number[],
-    { skipSeconds: input.warmupSeconds ?? 600 }
+    streams!.time!,
+    values as number[],
+    streams!.heartrate as number[],
+    { skipSeconds: input.warmupSeconds ?? 600, workAbove: isRun ? 1 : 10 }
   )
-  if (drift === null) return null
+  if (drift === null || Math.abs(drift) > 0.25) return null
   const percent = Math.round(drift * 100)
   if (percent <= 5 && percent >= -5)
     return {
       key: 'steady',
       title: say('steady_title'),
-      text: say(percent >= 1 ? 'steady_text' : 'steady_text_none', { percent })
+      text: isRun
+        ? say('steady_pace_text')
+        : say(percent >= 1 ? 'steady_text' : 'steady_text_none', { percent })
     }
   return percent > 8
-    ? { key: 'drift', title: say('drift_title'), text: say('drift_text', { percent }) }
+    ? {
+        key: 'drift',
+        title: say('drift_title'),
+        text: say(isRun ? 'drift_pace_text' : 'drift_text', { percent })
+      }
     : null
+}
+
+/** A ride whose surges cost more than its average power tells. */
+function findSurges(
+  { workout, efforts }: WorkoutEmailInput,
+  intensity: Intensity | null,
+  say: WorkoutEmailText
+): Finding | null {
+  const { averageWatts, normalizedPower, type } = workout
+  if (sportFamily(type) !== 'Ride' || ['ebike', 'mountainbike'].includes(kindOf(type) ?? ''))
+    return null
+  if (intensity !== 'recovery' && intensity !== 'endurance') return null
+  if (!averageWatts || !normalizedPower || (efforts?.length ?? 0) >= 3) return null
+  if (workout.durationSec < 45 * 60 || normalizedPower / averageWatts < 1.2) return null
+  const watts = (value: number) => `${say.number(Math.round(value))} ${say('watts')}`
+  return {
+    key: 'surges',
+    title: say('surge_title'),
+    text: say('surge_text', { average: watts(averageWatts), normalized: watts(normalizedPower) })
+  }
+}
+
+/** More climbing than in any session of the last weeks. */
+function findClimb(input: WorkoutEmailInput, say: WorkoutEmailText): Finding | null {
+  const { workout, history } = input
+  if (!hasClimbing(workout.type)) return null
+  const own = workout.elevationGain ?? 0
+  const earlier = history.filter(
+    (entry) => sameSport(entry.type, workout.type) && (entry.elevationGain ?? 0) > 0
+  )
+  if (own < 400 || earlier.length < MIN_HISTORY) return null
+  const usual = median(earlier.map((entry) => entry.elevationGain!))
+  const asHigh = earlier.filter((entry) => entry.elevationGain! >= own * 0.97)
+  const since = Math[asHigh.length ? 'max' : 'min'](
+    ...(asHigh.length ? asHigh : earlier).map((entry) => entry.date.getTime())
+  )
+  const weeks = Math.floor((workout.date.getTime() - since) / WEEK_MS)
+  if (weeks < 4 || own < usual * 1.4) return null
+  const show = (value: number) => Object.values(climbOf(value, input.distanceUnits, say)).join(' ')
+  return {
+    key: 'climb',
+    leads: true,
+    title: say('climb_title', { weeks }),
+    text: say('climb_text', { value: show(own), usual: show(usual) })
+  }
+}
+
+/** The load of each calendar day of the athlete, by the number of days before this workout. */
+function dailyLoads(input: WorkoutEmailInput) {
+  const loads = new Map<number, number>()
+  const today = localDay(input.workout.date, input.timezone)
+  for (const entry of [...input.history, input.workout]) {
+    const day = today - localDay(entry.date, input.timezone)
+    loads.set(day, (loads.get(day) ?? 0) + (loadOf(entry, input) ?? 0))
+  }
+  return loads
+}
+
+/** A third demanding day in a row. */
+function findHardDays(input: WorkoutEmailInput, say: WorkoutEmailText): Finding | null {
+  const loads = dailyLoads(input)
+  if (loads.size < MIN_HISTORY) return null
+  const hard = Math.max(85, median([...loads.values()].filter(Boolean)) * 1.35)
+  const isHard = (day: number) => (loads.get(day) ?? 0) >= hard
+  if (!isHard(0) || !isHard(1) || !isHard(2)) return null
+  let count = 3
+  while (isHard(count)) count++
+  const total = sum(Array.from({ length: count }, (_, day) => loads.get(day)!))
+  return {
+    key: 'hardDays',
+    title: say('hard_days_title', { count }),
+    text: say('hard_days_text', { count, load: Math.round(total) })
+  }
 }
 
 /** The pace of both halves of a run, by distance. */
 function findSplit(input: WorkoutEmailInput, say: WorkoutEmailText): Finding | null {
   const { workout, streams } = input
   if (sportFamily(workout.type) !== 'Run' || workout.durationSec < 30 * 60) return null
+  if (kindOf(workout.type) === 'trail' || !workout.distanceMeters) return null
   const { time, distance } = streams ?? {}
   if (!time || !distance || distance.length !== time.length) return null
-  if ((workout.elevationGain ?? 0) / ((workout.distanceMeters ?? 1) / 1000) > 15) return null
+  if ((workout.elevationGain ?? 0) / (workout.distanceMeters / 1000) > 15) return null
   const seconds = sampleCoverageSeconds(time)
   const start = distance.find((value) => value !== null) ?? 0
   const end = distance.findLast((value) => value !== null) ?? 0
@@ -687,6 +854,7 @@ function findSplit(input: WorkoutEmailInput, say: WorkoutEmailText): Finding | n
   const first = (end - start) / 2 / sum(seconds.slice(0, middle))
   const second = (end - start) / 2 / sum(seconds.slice(middle))
   const gain = second / first - 1
+  if (!isPace(workout.type, first) || !isPace(workout.type, second)) return null
   if (gain < 0.015 || gain > 0.25) return null
   return {
     key: 'split',
@@ -703,14 +871,15 @@ type PlanVerdict = 'done' | 'shorter' | 'longer' | 'harder' | 'easier'
 
 /** The load of strength work and the like is a guess from heart rate, so a plan can't be held to it. */
 const hasPlannedLoad = ({ plan, workout }: WorkoutEmailInput) =>
-  Boolean(plan?.load) && workout.load !== null && !workout.isTrimp && !isMuscular(workout.type)
+  Boolean(plan?.load) && Boolean(workout.load) && !workout.isTrimp && !isMuscular(workout.type)
 
 function comparePlan(input: WorkoutEmailInput): PlanVerdict | null {
   const { plan, workout } = input
   const time = plan?.durationSec ? workout.durationSec / plan.durationSec : null
   const load = hasPlannedLoad(input) ? workout.load! / plan!.load! : null
   if (time === null && load === null) return null
-  if (time !== null && time < 0.85) return 'shorter'
+  // Short and hard is no session that was merely cut short
+  if (time !== null && time < 0.85 && !(load !== null && load > 1.15)) return 'shorter'
   // Without a planned length the load alone has to tell
   const expected = time ?? 1
   if (load !== null && load / expected > 1.2 && load > 1.15) return 'harder'
@@ -722,8 +891,7 @@ function buildPlan(
   input: WorkoutEmailInput,
   verdict: PlanVerdict,
   params: Record<string, string | number>,
-  /** The summary of the email says it already. */
-  isNews: boolean,
+  wasEasy: boolean,
   say: WorkoutEmailText
 ): WorkoutEmailReport['plan'] {
   const { plan, workout } = input
@@ -745,23 +913,46 @@ function buildPlan(
       ? plan?.durationSec
         ? 'plan_done_time'
         : 'plan_done_load'
-      : (`plan_${verdict}` as const)
-  return { verdict: isNews ? undefined : say(text, params), rows }
+      : verdict === 'harder' && !wasEasy
+        ? 'plan_harder_hard'
+        : (`plan_${verdict}` as const)
+  return { verdict: say(text, params), rows }
+}
+
+/** Much more fatigue than fitness, also for someone whose numbers are small. */
+const isOverloaded = (ctl: number, atl: number) =>
+  atl - ctl >= 25 || (ctl >= 20 && atl - ctl >= 15 && atl / ctl >= 1.5)
+
+function describeForm(
+  { ctl, atl }: { ctl: number; atl: number },
+  form: number,
+  say: WorkoutEmailText
+) {
+  // With so little training on record, form says nothing yet
+  if (ctl < 10) return undefined
+  if (isOverloaded(ctl, atl)) return say('form_tired')
+  if (form > 25 || isOutOfTraining(ctl, atl)) return say('form_idle')
+  return say(form > 5 ? 'form_fresh' : form > -10 ? 'form_balanced' : 'form_building')
 }
 
 /** Load of the last seven days and of the three weeks before. */
 function buildWeek(input: WorkoutEmailInput, say: WorkoutEmailText): WorkoutEmailReport['week'] {
   const { workout, history, fitness } = input
-  const all = [...history, workout]
+  const all = [...history, workout].map((entry) => ({ ...entry, load: loadOf(entry, input) }))
+  const today = localDay(workout.date, input.timezone)
   const totals = [3, 2, 1, 0].map((weeksAgo) => {
-    const end = workout.date.getTime() - weeksAgo * WEEK_MS
-    return all.filter(({ date }) => date.getTime() <= end && date.getTime() > end - WEEK_MS)
+    return all.filter(({ date }) => {
+      const days = today - localDay(date, input.timezone)
+      return days >= weeksAgo * 7 && days < (weeksAgo + 1) * 7
+    })
   })
   const loads = totals.map((week) => sum(week.map((entry) => entry.load ?? 0)))
   const current = totals.at(-1)!
   const load = Math.round(loads.at(-1)!)
-  const hasHistory = totals[0]!.length > 0 && loads.slice(0, 3).filter(Boolean).length === 3
-  const sessions = say('sessions', {
+  const weeksTrained = loads.slice(0, 3).filter(Boolean).length
+  const isLongEnough = history.some(({ date }) => today - localDay(date, input.timezone) >= 21)
+  const hasHistory = isLongEnough && weeksTrained >= 2
+  const sessions = say(current.length === 1 ? 'session_one' : 'sessions', {
     count: current.length,
     time: durationText(sum(current.map((entry) => entry.durationSec)), say)
   })
@@ -775,7 +966,15 @@ function buildWeek(input: WorkoutEmailInput, say: WorkoutEmailText): WorkoutEmai
   })
   const usual = average(loads.slice(0, 3))
   const change = Math.round((load / usual - 1) * 100)
-  const trend = change >= 30 ? 'much' : change >= 8 ? 'more' : change > -8 ? 'same' : 'less'
+  const isTired = fitness && isOverloaded(fitness.ctl, fitness.atl)
+  const trend =
+    change >= 25 || (isTired && change >= 8)
+      ? 'much'
+      : change >= 8
+        ? 'more'
+        : change > -8
+          ? 'same'
+          : 'less'
   const highest = Math.max(...loads)
   const form = fitness ? Math.round(fitness.ctl) - Math.round(fitness.atl) : 0
   return {
@@ -792,7 +991,11 @@ function buildWeek(input: WorkoutEmailInput, say: WorkoutEmailText): WorkoutEmai
       sessions,
       isPartial
         ? say('week_partial')
-        : say(`week_${trend}`, { percent: Math.abs(change), usual: Math.round(usual) })
+        : weeksTrained < 3
+          ? undefined
+          : trend === 'less' && input.event && input.event.inDays <= 14
+            ? say('week_taper', { percent: -change, days: input.event.inDays })
+            : say(`week_${trend}`, { percent: Math.abs(change), usual: Math.round(usual) })
     ),
     ...(fitness &&
       workout.load && {
@@ -803,13 +1006,13 @@ function buildWeek(input: WorkoutEmailInput, say: WorkoutEmailText): WorkoutEmai
         ],
         fitnessText: say.sentences(
           // Both averages are linear: this is the difference to a day without the workout
-          say('fitness_added', {
-            fitness: Math.round((workout.load / 42) * 10) / 10,
-            fatigue: Math.round(workout.load / 7)
-          }),
-          form <= -25
-            ? say('form_tired')
-            : say(form > 5 ? 'form_fresh' : form > -10 ? 'form_balanced' : 'form_building')
+          workout.load >= 7
+            ? say('fitness_added', {
+                fitness: Math.round((workout.load / 42) * 10) / 10,
+                fatigue: Math.round(workout.load / 7)
+              })
+            : undefined,
+          describeForm(fitness, form, say)
         )
       })
   }
@@ -825,8 +1028,10 @@ function buildNext(
   const day = next.inDays === 0 ? say('today') : next.inDays === 1 ? say('tomorrow') : next.weekday
   const daysAfter = next.daysAfter ?? next.inDays
   const perHour = next.load && next.durationSec ? next.load / (next.durationSec / 3600) : null
-  const nextIsHard = perHour !== null && perHour >= HARD_LOAD_PER_HOUR
-  const nextIsEasy = perHour !== null && perHour <= EASY_LOAD_PER_HOUR && next.durationSec! <= 5400
+  const load = next.load ?? 0
+  const nextIsHard =
+    load >= LONG_LOAD || (perHour !== null && perHour >= HARD_LOAD_PER_HOUR && load >= 50)
+  const nextIsEasy = perHour !== null && perHour <= EASY_LOAD_PER_HOUR && load <= 50
   return {
     title: next.title,
     detail: [
@@ -890,18 +1095,21 @@ function buildStats(input: WorkoutEmailInput, say: WorkoutEmailText) {
   if (isPace(workout.type, speed)) {
     const [value, unit] = paceOf(workout, speed, distanceUnits).split('/')
     stats.push({ label: say('pace'), value: value!, unit: `/${unit}` })
-  } else if (watts)
+  }
+  // Runners and swimmers read their pace, rowers both
+  if (watts && (!isPace(workout.type, speed) || sportFamily(workout.type) === 'Rowing'))
     stats.push({ label: say('power'), value: say.number(watts), unit: say('watts') })
   if (averageHr)
     stats.push({ label: say('heartRate'), value: say.number(averageHr), unit: say('bpm') })
-  if (elevationGain && elevationGain >= 50 && !LIFT_SPORT.test(workout.type ?? '')) {
-    const isMiles = distanceUnits === 'Miles'
+  if (elevationGain && elevationGain >= 50 && hasClimbing(workout.type))
     stats.push({
       label: say('climb'),
-      value: say.number(Math.round(elevationGain * (isMiles ? FEET_PER_METER : 1))),
-      unit: isMiles ? 'ft' : 'm'
+      ...climbOf(elevationGain, distanceUnits, say),
+      usual: named(
+        usual((entry) => entry.elevationGain),
+        (value) => Object.values(climbOf(value, distanceUnits, say)).join(' ')
+      )
     })
-  }
   return stats
 }
 
@@ -915,30 +1123,44 @@ export function buildWorkoutEmailReport(data: WorkoutEmailInput): WorkoutEmailRe
     workout: withoutErrors(data.workout),
     history: data.history.filter((entry) => entry.durationSec > 0).map(withoutErrors)
   }
+  // An average from the minutes before a strap stopped says nothing about the whole session
+  if (hasReadings(input.streams?.heartrate) && !hasRecording(input, 'heartrate'))
+    input.workout.averageHr = null
   const say = workoutEmailText(input.language)
   const { workout, history } = input
   const channel = pickChannel(input)
   const measured = channel && findIntensity(channel)
   const muscular = isMuscular(workout.type)
-  const intensity = muscular && measured !== 'threshold' && measured !== 'high' ? null : measured
+  const isStrength = sportFamily(workout.type) === 'Strength'
+  const isEffort = measured === 'threshold' || measured === 'high'
+  const intensity = isStrength || (muscular && !isEffort) ? null : measured
   const efforts = similarEfforts(input.efforts)
   const verdict = comparePlan(input)
 
   const efficiency = findEfficiency(input, intensity, say)
+  const climb = findClimb(input, say)
   const findings = [
     findRecord(input, say),
     findReturn(input, say),
     findLongest(input, say),
+    climb,
+    findHardDays(input, say),
     efficiency ?? (efforts.length ? null : findFaster(input, say)),
     findEvenness(efforts, input, say),
     findSplit(input, say),
-    findDrift(input, intensity, say)
+    findDrift(input, intensity, say),
+    findSurges(input, intensity, say)
   ].filter((finding) => finding !== null)
 
-  const usualLoad = median(history.flatMap((entry) => (entry.load ? [entry.load] : [])))
+  const usualLoad = median(
+    history.flatMap((entry) =>
+      entry.load && Boolean(entry.isTrimp) === Boolean(workout.isTrimp) ? [entry.load] : []
+    )
+  )
   const isHard =
     intensity === 'high' ||
     intensity === 'threshold' ||
+    (workout.load ?? 0) >= LONG_LOAD ||
     Boolean(workout.load && usualLoad && workout.load >= usualLoad * 1.5)
 
   const time = durationText(workout.durationSec, say)
@@ -948,18 +1170,24 @@ export function buildWorkoutEmailReport(data: WorkoutEmailInput): WorkoutEmailRe
     load: Math.round(workout.load ?? 0),
     planned_load: Math.round(input.plan?.load ?? 0)
   }
+  const { plan } = input
+  const wasEasy = Boolean(
+    plan?.load && plan.durationSec && plan.load / (plan.durationSec / 3600) <= 50
+  )
   // A plan that was missed matters more than a good figure; a record stays the news of the day
   const missed: Finding | null =
     verdict && verdict !== 'done'
       ? {
           key: 'plan',
           title: say(`${verdict}_title`),
-          text: say(`plan_${verdict}`, planParams)
+          text: say(
+            verdict === 'harder' && !wasEasy ? 'plan_harder_hard' : `plan_${verdict}`,
+            planParams
+          )
         }
       : null
   const news = findings.find((finding) => finding.leads)
   const lead = news?.key === 'record' ? news : (missed ?? news)
-  const isStrength = sportFamily(workout.type) === 'Strength'
   const headline =
     lead?.title ??
     (verdict === 'done'
@@ -969,18 +1197,31 @@ export function buildWorkoutEmailReport(data: WorkoutEmailInput): WorkoutEmailRe
         : intensity
           ? say(`is_${intensity}`)
           : say('is_logged', { time }))
+  const planTable = verdict && buildPlan(input, verdict, planParams, wasEasy, say)
+  // The plan is what there is to tell when nothing measured the effort
+  const saysPlan = lead?.key === 'plan' || (!lead && verdict === 'done' && !intensity && !muscular)
   const hasSensor = Boolean(workout.averageHr || workout.averageWatts)
   const summary =
     lead?.text ??
-    (isStrength || (muscular && !intensity)
-      ? say('means_strength')
-      : intensity
-        ? say(`means_${intensity}`)
-        : workout.load === null
-          ? say.sentences(say('no_load'), hasSensor ? undefined : say('no_sensor'))
-          : say('means_logged'))
+    (saysPlan
+      ? planTable!.verdict!
+      : isStrength || muscular
+        ? say('means_strength')
+        : intensity
+          ? say(`means_${intensity}`)
+          : !workout.load
+            ? say.sentences(say('no_load'), hasSensor ? undefined : say('no_sensor'))
+            : say('means_logged'))
   if (!channel && !input.hrZones?.length && hasRecording(input, 'heartrate'))
     findings.push({ key: 'zones', title: say('no_zones_title'), text: say('no_zones_text') })
+  if (
+    !channel &&
+    sportFamily(workout.type) === 'Ride' &&
+    !input.powerZones?.length &&
+    !hasRecording(input, 'heartrate') &&
+    hasRecording(input, 'watts')
+  )
+    findings.push({ key: 'zones', title: say('no_zones_title'), text: say('no_ftp_text') })
   if (input.isNew) findings.push({ key: 'new', title: say('new_title'), text: say('new_text') })
 
   return {
@@ -995,24 +1236,28 @@ export function buildWorkoutEmailReport(data: WorkoutEmailInput): WorkoutEmailRe
       .map(({ title, text }) => ({ title, text })),
     efforts:
       efforts.length &&
-      efforts.length <= 8 &&
+      efforts.length <= 12 &&
       efforts.every(
         ({ watts, heartRate, speed }) => watts || heartRate || isPace(workout.type, speed ?? 0)
       )
         ? efforts.map((effort, index) => ({
             label: `${index + 1}. ${effortLength(effort.seconds)}`,
             value: [
-              effort.watts
-                ? `${say.number(Math.round(effort.watts))} ${say('watts')}`
-                : isPace(workout.type, effort.speed ?? 0) &&
-                  paceOf(workout, effort.speed!, input.distanceUnits),
+              isPace(workout.type, effort.speed ?? 0) &&
+                (!effort.watts || hasPace(workout.type)) &&
+                paceOf(workout, effort.speed!, input.distanceUnits),
+              effort.watts &&
+                !(isPace(workout.type, effort.speed ?? 0) && sportFamily(workout.type) === 'Run') &&
+                `${say.number(Math.round(effort.watts))} ${say('watts')}`,
               effort.heartRate && `${say.number(Math.round(effort.heartRate))} ${say('bpm')}`
             ]
               .filter(Boolean)
               .join(' · ')
           }))
         : undefined,
-    plan: verdict ? buildPlan(input, verdict, planParams, lead?.key === 'plan', say) : undefined,
+    plan: planTable
+      ? { ...planTable, verdict: saysPlan ? undefined : planTable.verdict }
+      : undefined,
     week: buildWeek(input, say),
     next: buildNext(input, isHard, say),
     event: input.event

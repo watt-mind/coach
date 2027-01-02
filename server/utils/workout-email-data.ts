@@ -7,6 +7,7 @@ import {
 } from '../../shared/training-load'
 import { measuredPower } from '../../shared/power-gaps'
 import { sampleCoverageSeconds } from '../../shared/sample-clock'
+import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
 import { daysUntilStoredDay, getUserLocalDate } from './date'
 import { decouplingWarmupMinutes } from './interval-detection'
@@ -27,7 +28,8 @@ import { resolveWorkoutIntervals, withStreamAverages } from './workout-intervals
 const DAY_MS = 24 * 60 * 60 * 1000
 const HISTORY_DAYS = 84
 const NEW_ATHLETE_DAYS = 21
-const NEXT_SESSION_DAYS = 7
+/** A day less than a week, so that the name of a weekday is clear. */
+const NEXT_SESSION_DAYS = 6
 const EVENT_DAYS = 120
 
 const SESSION_SELECT = {
@@ -101,14 +103,14 @@ function toSession(
 
 /** The next session in the calendar that is still to be done. */
 async function findNextSession(
-  { id, userId, date, plannedWorkoutId }: EmailWorkout,
+  { id, userId, date, type, plannedWorkoutId }: EmailWorkout,
   timezone: string,
   language: string
 ): Promise<WorkoutEmailInput['next']> {
   // The email can go out the day after a late workout
   const today = getUserLocalDate(timezone)
   const workoutDay = getUserLocalDate(timezone, date)
-  const next = await prisma.plannedWorkout.findFirst({
+  const sessions = await prisma.plannedWorkout.findMany({
     where: {
       userId,
       date: { gte: today, lte: new Date(today.getTime() + NEXT_SESSION_DAYS * DAY_MS) },
@@ -122,8 +124,16 @@ async function findNextSession(
       ]
     },
     orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
-    select: { title: true, date: true, durationSec: true, tss: true }
+    take: 5,
+    select: { title: true, date: true, type: true, durationSec: true, tss: true }
   })
+  // Without a link to the plan, a session of today in the same sport may be the one just done
+  const next = sessions.find(
+    (session) =>
+      plannedWorkoutId ||
+      session.date.getTime() > workoutDay.getTime() ||
+      sportFamily(session.type) !== sportFamily(type)
+  )
   if (!next) return null
   return {
     title: next.title,
@@ -162,12 +172,16 @@ function findEfforts(workout: object, streams: any, refs: any): WorkoutEmailEffo
   if (!streams?.time?.length) return []
   const { intervals } = resolveWorkoutIntervals({ ...workout, streams }, refs)
   const work = intervals.filter((interval) => interval.type === 'WORK')
-  return withStreamAverages(work, streams, sampleCoverageSeconds(streams.time)).map((interval) => ({
-    seconds: interval.moving_duration ?? interval.duration,
-    watts: interval.avg_power,
-    speed: interval.avg_pace,
-    heartRate: interval.avg_heartrate
-  }))
+  // Time without a reading of the power meter is no time at zero watts
+  const watts = measuredPower(streams).map((value) => value ?? NaN)
+  return withStreamAverages(work, { ...streams, watts }, sampleCoverageSeconds(streams.time)).map(
+    (interval) => ({
+      seconds: interval.moving_duration ?? interval.duration,
+      watts: interval.avg_power,
+      speed: interval.avg_pace,
+      heartRate: interval.avg_heartrate
+    })
+  )
 }
 
 /** Reads everything that the email after a workout is made from. */
@@ -184,7 +198,7 @@ export async function loadWorkoutEmailInput(
   const [streamMap, profile, defaultProfile, history, records, next, event, loads] =
     await Promise.all([
       workoutStreamRepository.findManyByWorkoutIds([workout.id], {
-        fields: ['distance', 'cadence']
+        fields: ['distance', 'cadence', 'extrasMeta']
       }),
       sportSettingsRepository.getForActivityType(userId, workout.type || ''),
       sportSettingsRepository.getDefault(userId),
@@ -230,7 +244,8 @@ export async function loadWorkoutEmailInput(
       time: streams.time as number[] | null,
       watts: measuredPower(streams as any) as (number | null)[] | null,
       heartrate: streams.heartrate as number[] | null,
-      distance: streams.distance as number[] | null
+      distance: streams.distance as number[] | null,
+      speed: streams.velocity as number[] | null
     },
     powerZones: ftp ? zones.power : [],
     hrZones: zones.hr,

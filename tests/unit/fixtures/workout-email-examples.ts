@@ -590,6 +590,138 @@ function row(): Example {
   }
 }
 
+/** The third demanding day in a row, with more climbing than in weeks. */
+function hillyRide(): Example {
+  const { time, values, heartrate } = record(
+    Array.from({ length: 12 }, (_, lap): Block[] => [
+      [480, 228 - (lap % 4) * 6],
+      [420, 62]
+    ]).flat(),
+    { seed: 31, jitter: 0.3, hr: (watts, at) => 104 + watts * 0.16 + at * 0.0008 }
+  )
+  const hills = (days: number, minutes: number, load: number, climb: number) => ({
+    ...ride(days, minutes, load, 160, 134),
+    elevationGain: climb
+  })
+  return {
+    name: 'Elena',
+    title: 'Three passes',
+    input: {
+      language: 'en',
+      timezone: 'Europe/Rome',
+      workout: {
+        date: now,
+        type: 'Ride',
+        durationSec: time.length,
+        distanceMeters: 71200,
+        elevationGain: 1840,
+        averageWatts: 148,
+        normalizedPower: 181,
+        averageHr: 133,
+        load: 142
+      },
+      streams: { time, watts: values, heartrate },
+      powerZones: buildPowerZonesFromFtp(260),
+      hrZones: buildHrZonesFromThreshold(169, 187),
+      ftp: 260,
+      lthr: 169,
+      history: [
+        hills(1, 150, 124, 900),
+        hills(2, 130, 126, 810),
+        hills(5, 60, 48, 220),
+        hills(9, 120, 88, 640),
+        hills(12, 90, 64, 410),
+        hills(15, 150, 102, 930),
+        hills(18, 60, 45, 250),
+        hills(22, 120, 86, 700),
+        hills(25, 90, 66, 480),
+        hills(37, 90, 60, 390)
+      ],
+      next: {
+        title: 'Rest or easy spin',
+        inDays: 1,
+        weekday: 'Wednesday',
+        durationSec: 2700,
+        load: 25
+      },
+      fitness: { ctl: 48, atl: 76 }
+    }
+  }
+}
+
+/** A steady run on a warm day, on which the heart works harder and harder. */
+function warmRun(): Example {
+  const { time, values, heartrate } = record([[4500, 300]], {
+    jitter: 0.05,
+    seed: 41,
+    hr: (_, at) => 129 + at * 0.0068
+  })
+  let meters = 0
+  const distance = values.map((value) => Math.round((meters += value / 100) * 10) / 10)
+  const base = easyRun().input
+  return {
+    name: 'Jonas',
+    title: 'Steady 13 km',
+    input: {
+      ...base,
+      workout: {
+        date: now,
+        type: 'Run',
+        durationSec: time.length,
+        distanceMeters: meters,
+        elevationGain: 52,
+        averageHr: 144,
+        load: 78
+      },
+      streams: { time, heartrate, distance, speed: values.map((value) => value / 100) },
+      plan: { durationSec: 4500, load: 74 }
+    }
+  }
+}
+
+/** A short session with openers in the week of the race. */
+function raceWeek(): Example {
+  const base = intervals().input
+  const { time, values, heartrate } = record(
+    [
+      [1200, 150],
+      ...Array.from({ length: 4 }, (): Block[] => [
+        [60, 300],
+        [240, 130]
+      ]).flat(),
+      [600, 135]
+    ],
+    { seed: 53, hr: (watts) => 88 + watts * 0.27 }
+  )
+  const isThisWeek = ({ date }: WorkoutEmailSession) => now.getTime() - date.getTime() < 7 * DAY
+  return {
+    name: 'Mara',
+    title: 'Openers',
+    input: {
+      ...base,
+      workout: {
+        date: now,
+        type: 'Ride',
+        durationSec: time.length,
+        distanceMeters: 25600,
+        averageWatts: 156,
+        normalizedPower: 168,
+        averageHr: 129,
+        load: 34
+      },
+      streams: { time, watts: values, heartrate },
+      efforts: undefined,
+      history: base.history.map((entry) =>
+        isThisWeek(entry) ? { ...entry, durationSec: 2700, distanceMeters: 22500, load: 36 } : entry
+      ),
+      plan: { durationSec: 3000, load: 35 },
+      next: { title: 'Easy spin', inDays: 2, weekday: 'Thursday', durationSec: 2400, load: 24 },
+      event: { title: 'Lake Loop Gran Fondo', inDays: 5 },
+      fitness: { ctl: 57, atl: 43 }
+    }
+  }
+}
+
 export const workoutEmailExamples: Record<string, () => Example> = {
   intervals,
   'personal-best': record20,
@@ -602,5 +734,8 @@ export const workoutEmailExamples: Record<string, () => Example> = {
   'ski-day': skiDay,
   hike,
   'manual-ride': manualRide,
-  'broken-sensors': brokenRun
+  'broken-sensors': brokenRun,
+  'hilly-ride': hillyRide,
+  'warm-run': warmRun,
+  'race-week': raceWeek
 }

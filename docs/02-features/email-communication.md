@@ -51,7 +51,7 @@ Each file directly in `app/emails` is one email. The shared parts are in `app/em
 
 ### 2. Training Guidance (Engagement)
 
-- **After a workout**: One email per workout. Both templates show the same report, which `server/utils/workout-email-report.ts` works out from the numbers alone: a headline, the figures next to the usual ones of the athlete, a chart with the time in zones, planned against done, the efforts, the last four weeks and what comes next. No AI writes any of it, and a part without data is left out.
+- **After a workout**: One email per workout. Both templates show the same report, which `server/utils/workout-email-report.ts` works out from the numbers alone: a headline, the figures next to the usual ones of the athlete, a chart with the time in zones, planned against done, the efforts, the last four weeks and what comes next. No AI writes any of it, and a part without data is left out. Sessions are only compared with the same kind of sport (an e-bike ride or a trail run is its own kind), values that no body reaches are dropped, and a sensor counts only if it recorded at least half of the session.
   - `WorkoutAnalysisReady`: after the automatic analysis, if "Auto-analyze Workouts" is enabled. Its button leads to the analysis in the app.
   - `WorkoutReceived`: for everyone else, five minutes after the workout arrived (`trigger/queue-workout-email.ts`), when its recording, its plan and its records are stored.
   - Texts: `WorkoutReport` in `server/utils/email-locales`. Made-up examples: `tests/unit/fixtures/workout-email-examples.ts`.
