@@ -198,4 +198,60 @@ describe('structured workout draft compiler', () => {
     const draft = { coachInstructions: '', steps: [{ type: 'Active' as const, ...fields }] }
     expect(compileWorkoutPlanDraftToStructure(draft, type).steps[0]).toMatchObject({ distance })
   })
+
+  describe('a repeat that carries its work itself', () => {
+    const rest = { type: 'Rest' as const, name: 'Jog', durationSeconds: 120 }
+    const target = { metric: 'pace' as const, value: 1.05, units: 'Pace' as const }
+    const compile = (step: Record<string, unknown>, sport = 'Run') =>
+      compileWorkoutPlanDraftToStructure(
+        { coachInstructions: '', steps: [{ type: 'Active', name: 'Reps', ...step }] },
+        sport
+      ).steps[0]
+
+    it.each([
+      ['time', { durationSeconds: 240 }, { durationSeconds: 240 }],
+      ['distance', { distanceMeters: 1000 }, { distance: 1000 }]
+    ])('gets the work by %s as its first step', (_case, length, compiled) => {
+      const step = compile({ ...length, reps: 8, intent: 'vo2', target, steps: [rest] })
+      expect(step).toEqual({
+        type: 'Active',
+        name: 'Reps',
+        reps: 8,
+        steps: [
+          {
+            type: 'Active',
+            name: 'Reps',
+            intent: 'vo2',
+            ...compiled,
+            primaryTarget: 'pace',
+            pace: { value: 1.05, units: 'Pace' }
+          },
+          { type: 'Rest', name: 'Jog', durationSeconds: 120 }
+        ]
+      })
+    })
+
+    it('stays as it is when the work is already inside', () => {
+      const work = { type: 'Active', name: 'Fast', durationSeconds: 240 }
+      const { steps, reps } = compile({ durationSeconds: 2880, reps: 8, steps: [work, rest] })
+      expect(reps).toBe(8)
+      expect(steps.map((child: any) => child.name)).toEqual(['Fast', 'Jog'])
+    })
+
+    it('stays as it is when easy parts alternate and the repeat names their total', () => {
+      const walk = { type: 'Rest', name: 'Walk', durationSeconds: 180 }
+      const { steps } = compile({ durationSeconds: 1800, reps: 6, steps: [rest, walk] })
+      expect(steps.map((child: any) => child.name)).toEqual(['Jog', 'Walk'])
+    })
+
+    it('reads the distance of a swim set that is given as its total', () => {
+      const wall = { type: 'Rest', name: 'Wall', durationSeconds: 15 }
+      const set = { distanceMeters: 400, reps: 8, sendoffSeconds: 60, steps: [wall] }
+      expect(compile(set, 'Swim').steps[0]).toMatchObject({ distance: 50, sendoffSeconds: 60 })
+    })
+
+    it('stays as it is without a length', () => {
+      expect(compile({ reps: 8, steps: [rest] }).steps).toHaveLength(1)
+    })
+  })
 })

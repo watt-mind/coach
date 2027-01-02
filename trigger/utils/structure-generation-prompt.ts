@@ -429,7 +429,7 @@ export function buildDraftOutputRules(params: { preserveExistingStructure: boole
 - Use \`target.units\` from: %, w, bpm, LTHR, Pace, /km.
 - Percentages use decimal fractions (0.80 = 80%).
 - Use \`durationSeconds\` for timed steps; \`distanceMeters\` when distance is central.
-- Use nested \`steps\` plus \`reps\` for repeats. Interval repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work steps (e.g. Rest steps or explicit restSeconds). Only an over-under by time in a ride or run needs none: its easier part is at or below threshold and at least 5% easier than the harder one. Sets of over-unders still need rest between the sets.
+- Use nested \`steps\` plus \`reps\` for repeats. The work and the rest both go into \`steps\`, never the work on the repeat itself. Interval repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work steps (e.g. Rest steps or explicit restSeconds). Only an over-under by time in a ride or run needs none: its easier part is at or below threshold and at least 5% easier than the harder one. Sets of over-unders still need rest between the sets.
 - Every step needs a clear purpose and \`intent\`.
 - In-session steps only; no stretching/mobility as steps.
 - Put recovery guidance in \`coachInstructions\`, not \`steps\`.
