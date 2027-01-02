@@ -229,8 +229,8 @@ const MUSCLE_SPORT = /crossfit|hyrox|hiit|high.?intensity|climb|surf|^(workout|t
 const isMuscular = (type?: string | null) =>
   sportFamily(type) === 'Strength' || LIFT_SPORT.test(type ?? '') || MUSCLE_SPORT.test(type ?? '')
 
-/** Sports in which metres of climbing come from a lift, a motor, a machine or a drifting sensor. */
-const NO_CLIMBING = /^e-?\W?(mountain)?\W?bik|swim|row|paddl|kayak|canoe|surf|elliptical|equipment/i
+/** Sports in which metres of climbing come from a machine or a drifting sensor. */
+const NO_CLIMBING = /swim|row|paddl|kayak|canoe|surf|elliptical|equipment/i
 
 /** Kinds of a sport that say little about each other: their distance and pace differ by nature. */
 const KINDS: [RegExp, string][] = [
@@ -277,7 +277,7 @@ function withoutErrors<T extends WorkoutEmailSession>(session: T): T {
 }
 
 const hasClimbing = (type?: string | null) =>
-  !LIFT_SPORT.test(type ?? '') && !NO_CLIMBING.test(type ?? '')
+  kindOf(type) !== 'ebike' && !LIFT_SPORT.test(type ?? '') && !NO_CLIMBING.test(type ?? '')
 
 function climbOf(meters: number, units: string | null | undefined, say: WorkoutEmailText) {
   const isMiles = units === 'Miles'
