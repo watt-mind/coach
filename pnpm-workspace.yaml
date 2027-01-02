@@ -18,7 +18,7 @@ allowBuilds:
   unrs-resolver: true
   vue-demi: true
 catalog:
-  ai: ^7.1.18
+  ai: ^7.1.23
 overrides:
   # One copy of the AI SDK: a second one, pulled in by an adapter, breaks its types.
   ai: 'catalog:'
