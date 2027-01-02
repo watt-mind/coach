@@ -27,6 +27,12 @@
         </p>
       </div>
 
+      <div v-else-if="ideasPending" class="min-w-0 space-y-4" aria-busy="true">
+        <USkeleton class="h-9 w-72 max-w-full" />
+        <USkeleton v-for="i in 3" :key="i" class="h-16 w-full" />
+        <USkeleton class="h-9 w-64 max-w-full" />
+      </div>
+
       <div v-else class="min-w-0 space-y-5">
         <div v-if="answer" class="max-w-prose space-y-1 pr-8">
           <p v-if="answer.label" class="text-sm font-medium text-muted">{{ answer.label }}</p>
@@ -179,19 +185,71 @@
           </UButton>
         </div>
 
-        <div v-else-if="!recommendationStore.workoutsFailed" class="space-y-3">
+        <div v-else-if="!recommendationStore.workoutsFailed">
           <h2 v-if="!answer" class="pr-8 text-2xl font-semibold text-highlighted sm:text-3xl">
             {{ t('training_recommendation_no_workout') }}
           </h2>
           <UButton
-            size="sm"
+            v-if="isIdeasFolded"
+            :class="!answer && 'mt-3'"
+            size="lg"
             color="neutral"
             variant="outline"
-            icon="i-ph-sparkle-bold"
-            @click="openCreateAdHoc"
+            icon="i-ph-caret-down-bold"
+            @click="
+              () => {
+                isTrainingAnyway = true
+              }
+            "
           >
-            {{ t('training_recommendation_generate') }}
+            {{ t('today_ideas_train_anyway') }}
           </UButton>
+          <template v-else>
+            <template v-if="ideas.length">
+              <p class="max-w-prose text-base text-muted" :class="!answer && 'mt-1 pr-8'">
+                {{ ideasHint }}
+              </p>
+              <ul class="mt-2 divide-y divide-default">
+                <DashboardWorkoutIdeaRow
+                  v-for="idea in ideas"
+                  :key="quickAdd.keyOf(idea)"
+                  :idea="idea"
+                  v-bind="chartProps(idea)"
+                  :loading="quickAdd.adding.value === quickAdd.keyOf(idea)"
+                  :disabled="quickAdd.adding.value !== null"
+                  @add="quickAdd.add(idea)"
+                />
+              </ul>
+            </template>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <UButton
+                color="neutral"
+                variant="outline"
+                icon="i-ph-books-bold"
+                @click="openAddWorkout"
+              >
+                {{ t('today_ideas_choose') }}
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="outline"
+                icon="i-ph-sparkle-bold"
+                @click="openCreateAdHoc"
+              >
+                {{ t('today_ideas_create') }}
+              </UButton>
+              <UButton
+                v-if="!isRestAdvised"
+                color="neutral"
+                variant="ghost"
+                :loading="quickAdd.adding.value === 'rest'"
+                :disabled="quickAdd.adding.value !== null"
+                @click="quickAdd.rest"
+              >
+                {{ t('today_ideas_rest') }}
+              </UButton>
+            </div>
+          </template>
         </div>
 
         <div v-if="otherWorkouts.length">
@@ -339,6 +397,15 @@
     @submit="handleCreateAdHoc"
   />
 
+  <LazyDashboardAddWorkoutModal
+    v-if="hasAddWorkoutOpened"
+    v-model:open="showAddWorkout"
+    :adding="quickAdd.adding.value"
+    :key-of="quickAdd.keyOf"
+    :chart-props="chartProps"
+    @add="addFromDialog"
+  />
+
   <DashboardRefineRecommendationModal
     v-model:open="showRefine"
     :loading="recommendationStore.generating || waitingForProfile"
@@ -363,6 +430,7 @@
   import DashboardCreateAdHocModal from '~/components/dashboard/DashboardCreateAdHocModal.vue'
   import DashboardRefineRecommendationModal from '~/components/dashboard/DashboardRefineRecommendationModal.vue'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
+  import DashboardWorkoutIdeaRow from '~/components/dashboard/WorkoutIdeaRow.vue'
   import DashboardReadinessPanel from '~/components/dashboard/ReadinessPanel.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
@@ -377,6 +445,7 @@
   import { flattenWorkoutSteps } from '~/utils/workout-analytics'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
   import { formatStressScore } from '~~/shared/training-load'
+  import type { WorkoutIdea } from '#shared/today-ideas'
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -406,12 +475,15 @@
 
   /** What is planned, or how it went once it is done. */
   function workoutMeta(workout: any): string {
-    if (workout.type === 'Rest') return t.value('training_recommendation_rest_day')
+    if (workout.type === 'Rest') {
+      const label = t.value('training_recommendation_rest_day')
+      return workout.title === label ? '' : label
+    }
     const activity = completedActivity(workout)
     // A plan done in several recordings can't be measured by one of them.
     const whole = workout.completedWorkouts?.length === 1 ? activity : null
     const amounts = whole ?? workout
-    const result = planResult(workout, whole)
+    const result = workout.unplannedUntil ? null : planResult(workout, whole)
     return [
       amounts.durationSec && formatCompactDuration(Math.round(amounts.durationSec / 60) * 60),
       // A plan with a TSS of 0 has no estimate, unlike a recorded 0.
@@ -458,7 +530,7 @@
     return false
   })
 
-  const emit = defineEmits(['open-details', 'open-checkin', 'sync'])
+  const emit = defineEmits(['open-details', 'open-checkin', 'sync', 'schedule-changed'])
 
   const showCreateAdHoc = ref(false)
   const showRefine = ref(false)
@@ -533,12 +605,105 @@
       waitingForProfile.value
   )
 
+  const { dayKey } = useAthleteDay()
+  const { today: unplanned, loadFailed: ideasFailed, load: loadIdeas } = useTodayIdeas(dayKey.value)
+
+  const isTrainingPlanned = computed(() =>
+    recommendationStore.todayWorkouts.some(
+      (workout: any) => workout.type !== 'Rest' && !isSkippedWorkout(workout)
+    )
+  )
+
+  /** Today's plan. Without one, what was recorded anyway takes its place. */
+  const dayWorkouts = computed(() => {
+    const planned = recommendationStore.todayWorkouts
+    const recorded = unplanned.value?.recorded ?? []
+    if (isTrainingPlanned.value || !recorded.length) return planned
+    return [
+      ...recorded.map((workout) => ({
+        id: workout.id,
+        title: workout.title,
+        type: workout.type,
+        completed: true,
+        completedWorkouts: [workout],
+        unplannedUntil: workout.endedAt
+      })),
+      ...planned.filter(({ type }: any) => type !== 'Rest')
+    ]
+  })
+
   const today = computed(() =>
-    todayAnswer(recommendationStore.todayWorkouts, recommendation.value, {
+    todayAnswer(dayWorkouts.value, recommendation.value, {
       workoutsKnown: !recommendationStore.workoutsFailed
     })
   )
-  watch(useTodayVersion(), () => void refreshRecoveryContext())
+  const ideas = computed(() =>
+    (unplanned.value?.ideas ?? []).map((idea) =>
+      idea.source === 'starter'
+        ? { ...idea, title: t.value(`today_starter_${idea.type.toLowerCase()}`) }
+        : idea
+    )
+  )
+  const ideasPending = computed(
+    () =>
+      !isTrainingPlanned.value &&
+      !recommendationStore.workoutsFailed &&
+      !loadIdeas.loaded.value &&
+      !ideasFailed.value
+  )
+  const ideasHint = computed(() =>
+    t.value(
+      unplanned.value?.easyBecause
+        ? `today_ideas_easy_${unplanned.value.easyBecause}`
+        : 'today_ideas_hint'
+    )
+  )
+
+  const isRestAdvised = computed(
+    () => today.value.lead === 'decision' && recommendation.value.recommendation === 'rest'
+  )
+  const isTrainingAnyway = ref(false)
+  /** Nobody who should rest, or chose to skip, is asked to train. */
+  const isIdeasFolded = computed(
+    () =>
+      !isTrainingAnyway.value &&
+      (isRestAdvised.value ||
+        hasComplaint.value ||
+        recommendationStore.todayWorkouts.some(isSkippedWorkout))
+  )
+
+  const quickAdd = useQuickAdd(
+    () => dayKey.value,
+    async () => {
+      await Promise.all([recommendationStore.fetchTodayWorkout(), loadIdeas.reload()])
+      emit('schedule-changed')
+    }
+  )
+  watch(() => recommendationStore.todayWorkouts, quickAdd.forgetShown)
+  const showAddWorkout = ref(false)
+  const hasAddWorkoutOpened = useOpenedOnce(showAddWorkout)
+  function openAddWorkout() {
+    showAddWorkout.value = true
+  }
+  async function addFromDialog(idea: WorkoutIdea) {
+    if (await quickAdd.add(idea)) showAddWorkout.value = false
+  }
+  const chartProps = (workout: any) => ({
+    sportSettings: getChartSportSettings(workout),
+    chartPreference: getChartPreference(workout)
+  })
+
+  watch(useTodayVersion(), () => {
+    void refreshRecoveryContext()
+    void loadIdeas.reload()
+  })
+  // New advice can change what fits today
+  watch(
+    () => recommendationStore.generating,
+    (generating) => {
+      if (!generating) void loadIdeas.reload()
+    }
+  )
   const allDone = computed(() => today.value.allDone)
 
   /** What the card opens with. Without an answer yet, the workout itself is the headline. */
@@ -550,7 +715,11 @@
       return {
         label: '',
         title: t.value('training_recommendation_done_title'),
-        text: t.value('training_recommendation_done_hint')
+        text: t.value(
+          today.value.main?.unplannedUntil
+            ? 'today_done_unplanned_hint'
+            : 'training_recommendation_done_hint'
+        )
       }
     }
     return {
@@ -586,7 +755,7 @@
   )
 
   const otherWorkouts = computed(() =>
-    recommendationStore.todayWorkouts.filter((w: any) => w !== mainWorkout.value)
+    dayWorkouts.value.filter((w: any) => w !== mainWorkout.value)
   )
   const now = useNow({ interval: 60_000 })
   const isMorning = computed(() => !!now.value && getUserLocalTime() < '11:00')
@@ -670,6 +839,11 @@
             }
           ]
         : []),
+      {
+        label: t.value('quick_add_title'),
+        icon: 'i-ph-books-bold',
+        onSelect: () => openAddWorkout()
+      },
       {
         label: t.value('training_recommendation_adhoc_modal_generate_button'),
         icon: 'i-ph-plus-bold',
