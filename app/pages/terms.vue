@@ -44,6 +44,11 @@
           Service.
         </li>
       </ul>
+      <p>
+        Developer accounts are used only to build and test an app with made-up data, and nobody
+        trains with them. If you have one, the statement about your physical condition does not
+        apply to you.
+      </p>
     </div>
 
     <div>

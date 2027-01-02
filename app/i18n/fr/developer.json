@@ -110,5 +110,8 @@
   "client_secret_label": "Secret client",
   "redirect_invalid": "Saisissez des adresses web complètes, une par ligne, par exemple https://example.com/callback",
   "redirect_count": "Saisissez entre 1 et 10 adresses de redirection",
-  "homepage_invalid": "L’adresse de la page d’accueil doit commencer par http, https ou mailto"
+  "homepage_invalid": "L’adresse de la page d’accueil doit commencer par http, https ou mailto",
+  "account_notice_title": "Compte développeur : données de test uniquement",
+  "account_notice_desc": "N’ajoutez pas de vraies données d’entraînement ou de santé. Les services comme Garmin ou Strava et l’application mobile sont désactivés.",
+  "account_notice_switch": "Passer à un compte athlète"
 }

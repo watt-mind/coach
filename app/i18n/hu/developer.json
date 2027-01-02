@@ -110,5 +110,8 @@
   "client_secret_label": "Klienstitok",
   "redirect_invalid": "Adj meg teljes webcímeket, soronként egyet, például: https://example.com/callback",
   "redirect_count": "Adj meg 1–10 átirányítási címet",
-  "homepage_invalid": "A kezdőlap címének http, https vagy mailto kezdetűnek kell lennie"
+  "homepage_invalid": "A kezdőlap címének http, https vagy mailto kezdetűnek kell lennie",
+  "account_notice_title": "Fejlesztői fiók: csak tesztadatok",
+  "account_notice_desc": "Ne adj hozzá valódi edzés- vagy egészségügyi adatokat. Az olyan szolgáltatások, mint a Garmin vagy a Strava, és a mobilalkalmazás ki vannak kapcsolva.",
+  "account_notice_switch": "Váltás sportolói fiókra"
 }

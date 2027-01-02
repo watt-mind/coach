@@ -79,5 +79,17 @@
   "setup_insight_retry": "Opnieuw proberen",
   "setup_insight_off_title": "AI staat uit",
   "setup_insight_off_desc": "Sta AI toe in de instellingen om je eerste inzichten te krijgen.",
-  "setup_insight_open_ai_settings": "AI-instellingen openen"
+  "setup_insight_open_ai_settings": "AI-instellingen openen",
+  "developer": {
+    "title": "Een ontwikkelaarsaccount instellen",
+    "subtitle": "Voor wie een app bouwt die verbinding maakt met Coach Watts. Je traint niet met dit account, dus we vragen niet naar je gezondheid.",
+    "statement_label": "Ik gebruik alleen testgegevens (verplicht)",
+    "statement_help": "Ik gebruik dit account alleen om een app te bouwen en te testen. Ik voeg alleen verzonnen workouts en andere testgegevens toe, nooit trainings- of gezondheidsgegevens van een echt persoon, ook niet die van mezelf. Niemand traint op basis van wat Coach Watts erover zegt.",
+    "limits": "Met een ontwikkelaarsaccount kun je geen diensten zoals Garmin of Strava koppelen en de mobiele app niet gebruiken. Je kunt er later een atletenaccount van maken.",
+    "submit": "Ontwikkelaarsaccount aanmaken",
+    "athlete_link": "Ik wil trainen met Coach Watts",
+    "signup_link": "Bouw je een app? Stel een ontwikkelaarsaccount in",
+    "switch_hint": "Dit is een ontwikkelaarsaccount voor testgegevens. Accepteer beide punten om er een atletenaccount van te maken. Toegevoegde testworkouts blijven staan tot je ze verwijdert.",
+    "keep_link": "Mijn ontwikkelaarsaccount houden"
+  }
 }

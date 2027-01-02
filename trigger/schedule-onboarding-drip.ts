@@ -1,6 +1,7 @@
 import { task, logger } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { emailQueue } from './queues'
+import { isDeveloperAccount } from '../server/utils/developer-account'
 import { getCurrentTaskExecution } from '../server/utils/task-registry'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 
@@ -63,6 +64,8 @@ export const scheduleOnboardingDripTask = task({
           name: true,
           email: true,
           deactivatedAt: true,
+          healthConsentAcceptedAt: true,
+          developerStatementAcceptedAt: true,
           integrations: {
             where: { provider: { not: 'telegram' } },
             select: { id: true },
@@ -71,7 +74,7 @@ export const scheduleOnboardingDripTask = task({
         }
       })
 
-      if (userDay2 && !userDay2.deactivatedAt) {
+      if (userDay2 && !userDay2.deactivatedAt && !isDeveloperAccount(userDay2)) {
         if (userDay2.integrations.length === 0) {
           logger.log('User has no connected integrations on Day 2, sending OnboardingDripDay2', {
             userId
@@ -99,10 +102,16 @@ export const scheduleOnboardingDripTask = task({
 
     const userDay7 = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, name: true, deactivatedAt: true }
+      select: {
+        id: true,
+        name: true,
+        deactivatedAt: true,
+        healthConsentAcceptedAt: true,
+        developerStatementAcceptedAt: true
+      }
     })
 
-    if (userDay7 && !userDay7.deactivatedAt) {
+    if (userDay7 && !userDay7.deactivatedAt && !isDeveloperAccount(userDay7)) {
       logger.log('Sending Day 7 onboarding trial check-in email', { userId })
       await dispatchTask('send-email', {
         userId,

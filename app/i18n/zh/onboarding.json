@@ -79,5 +79,17 @@
   "setup_insight_retry": "重试",
   "setup_insight_off_title": "AI 已关闭",
   "setup_insight_off_desc": "请在设置中允许使用 AI，以获取首批洞察。",
-  "setup_insight_open_ai_settings": "打开 AI 设置"
+  "setup_insight_open_ai_settings": "打开 AI 设置",
+  "developer": {
+    "title": "设置开发者账号",
+    "subtitle": "适合开发与 Coach Watts 连接的应用的人。你不会用此账号训练，因此我们不会询问你的健康情况。",
+    "statement_label": "我只使用测试数据（必选）",
+    "statement_help": "我仅将此账号用于开发和测试应用。我只添加虚构的训练和其他测试数据，绝不添加任何真实人员的训练或健康数据，包括我自己的。没有人会根据 Coach Watts 对这些数据的说明进行训练。",
+    "limits": "开发者账号无法连接 Garmin 或 Strava 等服务，也无法使用移动应用。你以后可以将其转为运动员账号。",
+    "submit": "创建开发者账号",
+    "athlete_link": "我想用 Coach Watts 训练",
+    "signup_link": "正在开发应用？设置开发者账号",
+    "switch_hint": "这是用于测试数据的开发者账号。同意以下两项即可将其转为运动员账号。你添加的测试训练会一直保留，直到你将其删除。",
+    "keep_link": "保留我的开发者账号"
+  }
 }

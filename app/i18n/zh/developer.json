@@ -110,5 +110,8 @@
   "client_secret_label": "客户端密钥",
   "redirect_invalid": "请输入完整的网址，每行一个，例如 https://example.com/callback",
   "redirect_count": "请输入 1 到 10 个重定向地址",
-  "homepage_invalid": "主页网址必须以 http、https 或 mailto 开头"
+  "homepage_invalid": "主页网址必须以 http、https 或 mailto 开头",
+  "account_notice_title": "开发者账号：仅限测试数据",
+  "account_notice_desc": "请勿添加真实的训练或健康数据。Garmin 或 Strava 等服务以及移动应用均不可用。",
+  "account_notice_switch": "切换到运动员账号"
 }
