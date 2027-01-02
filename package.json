@@ -66,7 +66,7 @@
     "motion-v": "^2.15.0",
     "next-auth": "4.24.15",
     "nuxt": "^4.5.0",
-    "nuxt-api-shield": "1.0.0",
+    "nuxt-api-shield": "2.1.0",
     "nuxt-gtag": "^5.1.0",
     "ofetch": "^1.5.1",
     "pg": "^8.23.1",
