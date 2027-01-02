@@ -5,6 +5,8 @@ import { config } from '@vue-email/compiler'
 import { dailyEmailProps } from '../../../../server/utils/daily-recommendation-i18n'
 import { resolveEmailSubject } from '../../../../server/utils/email-i18n'
 import { getEmailTemplateDefinition } from '../../../../server/utils/email-template-registry'
+import { buildWorkoutEmailReport } from '../../../../server/utils/workout-email-report'
+import { workoutEmailExamples } from '../../fixtures/workout-email-examples'
 import { Window } from 'happy-dom'
 import { readdirSync, readFileSync } from 'fs'
 import { resolve } from 'path'
@@ -33,23 +35,15 @@ const emails: Record<string, Record<string, unknown>> = {
   WorkoutReceived: {
     workoutId: 'workout-1',
     workoutTitle: 'Tempo',
-    durationMinutes: 72,
-    distanceValue: 38.4,
-    distanceUnitLabel: 'km',
-    tss: 84,
-    shareUrl: `${siteUrl}/workouts/workout-1?share=true`,
+    workoutType: 'Ride',
+    workoutAt: '2026-12-25T23:10:00Z',
     chatUrl: `${siteUrl}/chat?workoutId=workout-1`
   },
   WorkoutAnalysisReady: {
     workoutId: 'workout-1',
     workoutTitle: 'Tempo',
     workoutType: 'Ride',
-    workoutAt: '2026-12-25T23:10:00Z',
-    workoutDate: 'Friday, Dec 25',
-    overallScore: 8,
-    analysisSummary: '…',
-    recommendationHighlights: ['…'],
-    adherenceScore: 86
+    workoutAt: '2026-12-25T23:10:00Z'
   },
   ThresholdUpdateDetected: {
     workoutTitle: 'Tempo',
@@ -81,13 +75,21 @@ const emails: Record<string, Record<string, unknown>> = {
   DailyRecommendation: { localDay: '2026-03-08', recommendation: 'PROCEED', reasoning: '…' },
   MarketingBroadcast: { headline: 'News', bodyContent: '…' }
 }
+const aboutWorkout = ['WorkoutReceived', 'WorkoutAnalysisReady']
 const inviting = ['CoachInvite', 'TeamInvite']
+
+const workoutReport = (example: string, language: string) => {
+  const { input } = workoutEmailExamples[example]!()
+  const next = input.next && { ...input.next, title: 'VO2max' }
+  return buildWorkoutEmailReport({ ...input, next, language })
+}
 
 /** Renders an email as it is sent to somebody who uses the app in this language. */
 async function renderEmail(template: string, lang = 'en', overrides: Record<string, unknown> = {}) {
   const props = {
     ...(!inviting.includes(template) && { name: 'Alex' }),
     ...emails[template],
+    ...(aboutWorkout.includes(template) && { report: workoutReport('too-hard', lang) }),
     ...overrides
   }
   const localized =
@@ -148,12 +150,26 @@ describe('email templates', () => {
     }
   })
 
-  it('shows an adherence score and a load of zero', async () => {
-    const { html } = await renderEmail('WorkoutAnalysisReady', 'en', { tss: 0, adherenceScore: 0 })
-
-    const text = readableText(html)
-    expect(text).toContain('0/100')
-    expect(text).toMatch(/Load\s+0\s+TSS/)
+  it.each(Object.keys(workoutEmailExamples))('shows all of the report on %s', async (example) => {
+    const report = workoutReport(example, 'en')
+    const { html, text } = await renderEmail('WorkoutReceived', 'en', { report })
+    const body = readableText(html)
+    for (const part of [
+      report.headline,
+      report.summary,
+      report.stats.at(-1)!.value,
+      report.zones?.at(-1)!.time,
+      report.plan?.rows.at(-1)!.planned,
+      report.efforts?.at(-1)!.value,
+      report.findings.at(-1)?.text,
+      report.week?.text,
+      report.week?.fitnessText,
+      report.next?.detail,
+      report.event
+    ])
+      if (part) expect(body).toContain(part)
+    // The plain text keeps every figure on the line of its label
+    expect(text).toMatch(/^Duration \S+\s(h|min)/m)
   })
 
   it.each([
@@ -236,7 +252,8 @@ describe.each(UI_LOCALES)('email bodies in %s', (lang) => {
     async (template) => {
       const { html, text } = await renderEmail(template, lang)
       expect(html).toContain(`lang="${lang}"`)
-      if (!inviting.includes(template)) expect(text).toContain('Alex')
+      if (!inviting.includes(template) && !aboutWorkout.includes(template))
+        expect(text).toContain('Alex')
       // A text that is missing or was given no value
       expect(html).not.toMatch(/\{\w+\}|undefined|\[object/)
       if (template.startsWith('Payment')) expect(text).toContain('EUR')
@@ -250,10 +267,12 @@ describe.each(UI_LOCALES)('email bodies in %s', (lang) => {
       const english = sentences((await renderEmail(template)).text)
       expect(english.length).toBeGreaterThan(3)
       expect(sentences(text).filter((line) => english.includes(line))).toEqual([])
-      const { [template]: props } = emails
-      expect(resolveEmailSubject(template, lang, undefined, props)).not.toBe(
-        resolveEmailSubject(template, 'en', undefined, props)
-      )
+      const subjectOf = (language: string) =>
+        resolveEmailSubject(template, language, undefined, {
+          ...emails[template],
+          ...(aboutWorkout.includes(template) && { report: workoutReport('too-hard', language) })
+        })
+      expect(subjectOf(lang)).not.toBe(subjectOf('en'))
     }
   )
 })
@@ -281,28 +300,14 @@ it.each([
   }
 })
 
-it('writes the workout received email in the language of the athlete', async () => {
-  const props = {
-    name: 'Anna',
-    workoutId: 'workout-1',
-    workoutTitle: 'Tempo',
-    distanceValue: 10.5,
-    distanceUnitLabel: 'km',
-    tss: 62.4,
-    shareUrl: 'https://coachwatts.com/workouts/workout-1?share=true'
-  }
-  const localized = localizedEmailProps('WorkoutReceived', 'de', props, 'Europe/Berlin')
-  const { html, text } = await render('WorkoutReceived.vue', { ...props, ...localized })
-
-  expect(html).toContain('lang="de"')
-  expect(text).toContain('Hallo Anna,')
-  expect(text).toContain('10,5')
-  expect(text).toContain('62,4')
-  for (const english of ['Hi Anna', 'Load', 'View workout', 'history'])
-    expect(text).not.toContain(english)
-  expect(resolveEmailSubject('WorkoutReceived', 'de', undefined, { ...props, ...localized })).toBe(
-    'Workout erfasst – Anna, 10,5 km'
-  )
+it('names the news of the workout in the subject, in the language of the athlete', () => {
+  const subject = (lang: string) =>
+    resolveEmailSubject('WorkoutReceived', lang, undefined, {
+      workoutTitle: 'Tempo',
+      report: workoutReport('too-hard', lang)
+    })
+  expect(subject('en')).toBe('Tempo: Harder than planned')
+  expect(subject('de')).toBe('Tempo: Härter als geplant')
 })
 
 it('keeps label and value apart in the plain text', async () => {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../../server/utils/db'
 import { shiftPlanDates } from '../../../../../../server/utils/plan-logic'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
@@ -224,6 +224,14 @@ const insert = async (order?: number) => {
 }
 
 describe('block inserts', () => {
+  // The plan starts on 4 January 2027; a later block of a plan that is over starts at today's week.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2027-01-04T12:00:00Z'), toFake: ['Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it.each([true, false])('looks at the week after a new block (recovery: %s)', async (follows) => {
     const { blocks, createWeek } = planDatabase()
     const weeks = (...recovery: boolean[]) =>

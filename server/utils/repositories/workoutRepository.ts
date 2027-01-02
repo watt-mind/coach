@@ -1,7 +1,7 @@
 import { prisma } from '../db'
 import { WITHOUT_ANALYSIS_SCORES } from '../../../shared/analysis-status'
 import type { Prisma, Workout } from '@prisma/client'
-import { queueWorkoutInsightEmail } from '../workout-insight-email'
+import { scheduleWorkoutReceivedEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
 import {
   allowAutoLinkForCopies,
@@ -282,10 +282,7 @@ export const workoutRepository = {
       : await prisma.workout.create({ data })
 
     try {
-      await queueWorkoutInsightEmail({
-        workoutId: created.id,
-        triggerType: 'on-workout-received'
-      })
+      await scheduleWorkoutReceivedEmail(created)
     } catch (error) {
       console.error('[WorkoutRepository] Failed to queue workout-received email', {
         workoutId: created.id,
@@ -585,10 +582,7 @@ export const workoutRepository = {
 
     if (!existing) {
       try {
-        await queueWorkoutInsightEmail({
-          workoutId: record.id,
-          triggerType: 'on-workout-received'
-        })
+        await scheduleWorkoutReceivedEmail(record)
       } catch (error) {
         console.error('[WorkoutRepository] Failed to queue workout-received email', {
           workoutId: record.id,
