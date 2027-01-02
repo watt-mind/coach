@@ -110,5 +110,8 @@
   "client_secret_label": "Секрет клиента",
   "redirect_invalid": "Введите полные веб-адреса, по одному в строке, например https://example.com/callback",
   "redirect_count": "Укажите от 1 до 10 адресов перенаправления",
-  "homepage_invalid": "Адрес главной страницы должен начинаться с http, https или mailto"
+  "homepage_invalid": "Адрес главной страницы должен начинаться с http, https или mailto",
+  "account_notice_title": "Аккаунт разработчика: только тестовые данные",
+  "account_notice_desc": "Не добавляйте настоящие данные о тренировках или здоровье. Сервисы вроде Garmin или Strava и мобильное приложение отключены.",
+  "account_notice_switch": "Перейти на аккаунт спортсмена"
 }

@@ -223,4 +223,28 @@ describe('session lookup deduplication and auth middleware (CW-1316)', () => {
     const req3 = { method: 'GET', headers: {}, cookies: {}, context: {} } as any
     expect(await getServerSession(req3)).toBeNull()
   })
+
+  it('keeps services out of developer accounts', async () => {
+    const request = (path: string, healthConsentAcceptedAt: Date | null) => {
+      sessionFindUniqueMock.mockResolvedValue({
+        userId: 'dev-1',
+        user: { id: 'dev-1', developerStatementAcceptedAt: new Date(), healthConsentAcceptedAt }
+      })
+      return authMiddleware({
+        path,
+        cookies: { 'next-auth.session-token': 'tok-dev' },
+        context: {}
+      } as any)
+    }
+
+    await expect(request('/api/integrations/intervals', null)).rejects.toMatchObject({
+      statusCode: 403
+    })
+    await expect(request('/api/integrations/garmin/authorize', null)).resolves.toEqual({
+      redirect: '/onboarding',
+      status: 302
+    })
+    await expect(request('/api/workouts', null)).resolves.toBeUndefined()
+    await expect(request('/api/integrations/intervals', new Date())).resolves.toBeUndefined()
+  })
 })

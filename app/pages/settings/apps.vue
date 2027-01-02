@@ -24,6 +24,8 @@
         </UButton>
       </div>
     </header>
+    <DeveloperAccountNotice />
+
     <UAlert
       v-if="intervalsConnected && !stravaConnected && !intervalsStravaWarningDismissed"
       :title="t('apps_strava_sync_title')"

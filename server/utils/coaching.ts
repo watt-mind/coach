@@ -4,6 +4,7 @@ import { getServerSession } from './session'
 import { oauthRepository } from './repositories/oauthRepository'
 import { validateApiKey } from './auth-api-key'
 import { prisma } from './db'
+import { rejectOfficialAppForDevelopers } from './developer-account'
 
 function ensureActiveUser(user: { deactivatedAt?: Date | string | null } | null | undefined) {
   if (user?.deactivatedAt) {
@@ -42,6 +43,8 @@ async function validateOAuthToken(event: H3Event) {
   if (token.resource) {
     return null
   }
+
+  rejectOfficialAppForDevelopers(token.user, token.app?.isOfficial)
 
   // Update usage info (async)
   prisma.oAuthToken

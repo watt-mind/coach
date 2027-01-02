@@ -275,4 +275,31 @@ describe('developer credential endpoints use default guard', () => {
       expect(oauthRepository.regenerateSecret).not.toHaveBeenCalled()
     }
   )
+
+  describe('developer accounts', () => {
+    const developer = {
+      ...ACTIVE_USER,
+      developerStatementAcceptedAt: new Date(),
+      healthConsentAcceptedAt: null
+    }
+    const grant = (isOfficial: boolean, user: object = developer) =>
+      getAccessTokenMock.mockResolvedValue({ ...OAUTH_TOKEN, user, app: { isOfficial } })
+
+    it('keeps our own app out, except to give the health consent', async () => {
+      grant(true)
+      await expect(
+        requireAuth({ ...oauthEvent(), path: '/api/wellness' }, ['profile:write'])
+      ).rejects.toMatchObject({ statusCode: 403 })
+      await expect(
+        requireAuth({ ...oauthEvent(), path: '/api/user/consent' }, ['profile:write'])
+      ).resolves.toMatchObject({ id: 'user-1' })
+    })
+
+    it('lets other apps and athletes through', async () => {
+      grant(false)
+      await expect(requireAuth(oauthEvent(), ['profile:write'])).resolves.toBeTruthy()
+      grant(true, { ...developer, healthConsentAcceptedAt: new Date() })
+      await expect(requireAuth(oauthEvent(), ['profile:write'])).resolves.toBeTruthy()
+    })
+  })
 })

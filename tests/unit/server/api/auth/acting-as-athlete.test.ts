@@ -102,6 +102,7 @@ const ACCOUNT_ROUTES = [
   'plans/workouts/past.delete.ts',
   'plans/workouts/orphaned.delete.ts',
   'user/consent.post.ts',
+  'user/developer-account.post.ts',
   'user/ai-consent.put.ts',
   'mobile/devices/preferences.put.ts',
   'partners/[slug]/redeem.post.ts',
