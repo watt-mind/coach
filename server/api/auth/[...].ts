@@ -22,7 +22,11 @@ import {
   triggerInitialProviderIngest,
   userHasHealthConsent
 } from '../../utils/deferred-provider-ingest'
-import { hasDeveloperAccount, isDeveloperAccount } from '../../utils/developer-account'
+import {
+  dropServiceTokens,
+  hasDeveloperAccount,
+  isDeveloperAccount
+} from '../../utils/developer-account'
 import { recordAccountCreated } from '../../utils/product-analytics'
 import { isAppleSignInConfigured, resolveAppleClientSecret } from '../../utils/apple-client-secret'
 import { attributeReferralFromEvent } from '../../utils/referrals'
@@ -165,7 +169,10 @@ adapter.deleteSession = (async (sessionToken: string) => {
 
 const syncIntervalsIntegration = async (user: any, account: any) => {
   try {
-    if (await hasDeveloperAccount(user.id)) return
+    if (await hasDeveloperAccount(user.id)) {
+      await dropServiceTokens(prisma, user.id)
+      return
+    }
     await prisma.integration.upsert({
       where: {
         userId_provider: {
@@ -231,7 +238,10 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
 
 const syncStravaIntegration = async (user: any, account: any) => {
   try {
-    if (await hasDeveloperAccount(user.id)) return
+    if (await hasDeveloperAccount(user.id)) {
+      await dropServiceTokens(prisma, user.id)
+      return
+    }
     await prisma.integration.upsert({
       where: {
         userId_provider: {

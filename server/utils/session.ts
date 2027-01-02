@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { createError, getCookie, getHeader } from 'h3'
 import { getServerSession as getBaseSession } from '#auth'
 import { prisma } from './db'
+import { rejectConnectingForDevelopers } from './developer-account'
 import { getImpersonatedUserId } from './impersonation'
 import { coachingRepository } from './repositories/coachingRepository'
 import { RESOLVED_FULL_USER_KEY } from './session-lookup'
@@ -45,7 +46,11 @@ export async function getServerSession(event: H3Event): Promise<CustomSession | 
       ctx[RESOLVED_SESSION_LOADED_KEY] = true
     }
   }
-  if (session?.user) assertExpectedAccount(event, session.user.id)
+  if (session?.user) {
+    assertExpectedAccount(event, session.user.id)
+    // After a coach or an admin has picked another account, because that one gets the data.
+    await rejectConnectingForDevelopers(event, session.user.id)
+  }
   return session
 }
 

@@ -290,9 +290,11 @@ describe('developer credential endpoints use default guard', () => {
       await expect(
         requireAuth({ ...oauthEvent(), path: '/api/wellness' }, ['profile:write'])
       ).rejects.toMatchObject({ statusCode: 403 })
-      await expect(
-        requireAuth({ ...oauthEvent(), path: '/api/user/consent' }, ['profile:write'])
-      ).resolves.toMatchObject({ id: 'user-1' })
+      for (const path of ['/api/user/consent', '/api/user/onboarding-status']) {
+        await expect(
+          requireAuth({ ...oauthEvent(), path }, ['profile:write'])
+        ).resolves.toMatchObject({ id: 'user-1' })
+      }
     })
 
     it('lets other apps and athletes through', async () => {

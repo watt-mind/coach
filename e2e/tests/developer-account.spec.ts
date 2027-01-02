@@ -51,6 +51,10 @@ test('a developer signs up without the health consent and can become an athlete'
     const connect = await page.request.post('/api/integrations/intervals', { data: {} })
     expect(connect.status()).toBe(403)
 
+    await page.goto('/settings/apps')
+    await expect(page.getByText('Developer account: test data only')).toBeVisible()
+    await expect(page.getByText('Intervals.icu')).toHaveCount(0)
+
     await page.getByRole('link', { name: 'Switch to an athlete account' }).click()
     await expect(page).toHaveURL(/\/onboarding$/)
     await tick(page, /Accept legal terms/)

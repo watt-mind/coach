@@ -28,7 +28,9 @@ describe('isConnectRequest', () => {
     '/api/integrations/intervals',
     '/api/integrations/hevy',
     '/api/integrations/liftosaur',
-    '/api/integrations/sync'
+    '/api/integrations/sync',
+    '/api/integrations/sync/',
+    '/api/integrations/garmin/authorize/?x=a.js'
   ])('covers %s', (path) => expect(isConnectRequest(path)).toBe(true))
 
   it.each([

@@ -1,10 +1,5 @@
 import { createError, defineEventHandler, deleteCookie, getCookie, sendRedirect } from 'h3'
 import { prisma } from '../utils/db'
-import {
-  DEVELOPER_ACCOUNT_LIMIT,
-  isConnectRequest,
-  isDeveloperAccount
-} from '../utils/developer-account'
 import { lookupSessionByToken, setCachedSessionLookup } from '../utils/session-lookup'
 
 const SESSION_COOKIE_NAMES = [
@@ -51,11 +46,6 @@ export default defineEventHandler(async (event) => {
 
   if (!session?.user?.deactivatedAt) {
     setCachedSessionLookup(event, sessionToken, session)
-    if (session?.user && isConnectRequest(path) && isDeveloperAccount(session.user)) {
-      // The browser opens these addresses itself, so it needs a page and not an error.
-      if (/\/(authorize|callback)(\?|$)/.test(path)) return sendRedirect(event, '/onboarding', 302)
-      throw createError({ statusCode: 403, message: DEVELOPER_ACCOUNT_LIMIT })
-    }
     return
   }
 

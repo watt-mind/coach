@@ -1,3 +1,4 @@
+import { hasDeveloperAccount } from '../../utils/developer-account'
 import { requireAuth } from '../../utils/auth-guard'
 import { resolveProviderSyncBlock } from '../../utils/integration-sync-guard'
 
@@ -144,7 +145,7 @@ export default defineEventHandler(async (event) => {
 
   if (hasIntervalsAccount && !hasIntervalsIntegration) {
     const account = user.accounts.find((a) => a.provider === 'intervals')
-    if (account?.access_token) {
+    if (account?.access_token && !(await hasDeveloperAccount(user.id))) {
       try {
         const newIntegration = await prisma.integration.create({
           data: {

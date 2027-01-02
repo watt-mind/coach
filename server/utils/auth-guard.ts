@@ -60,8 +60,9 @@ export async function validateOAuthToken(event: H3Event) {
   }
 }
 
+const CONSENT_PATHS = ['/api/user/consent', '/api/user/onboarding-status']
 const isConsentRequest = (event: H3Event) =>
-  (event.path || '').split('?')[0] === '/api/user/consent'
+  CONSENT_PATHS.includes((event.path || '').split('?')[0]!)
 
 export interface RequireAuthOptions {
   /**
@@ -130,7 +131,7 @@ export async function requireAuth(
   const grant = await validateOAuthToken(event)
   if (grant) {
     ensureActiveUser(grant.user)
-    // The health consent, which makes it an athlete account, may still come from the app.
+    // The app may still ask for the health consent, which makes it an athlete account.
     if (!isConsentRequest(event)) rejectOfficialAppForDevelopers(grant.user, grant.isOfficialApp)
     if (
       options?.allowOAuth === false ||

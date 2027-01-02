@@ -224,27 +224,23 @@ describe('session lookup deduplication and auth middleware (CW-1316)', () => {
     expect(await getServerSession(req3)).toBeNull()
   })
 
-  it('keeps services out of developer accounts', async () => {
-    const request = (path: string, healthConsentAcceptedAt: Date | null) => {
-      sessionFindUniqueMock.mockResolvedValue({
-        userId: 'dev-1',
-        user: { id: 'dev-1', developerStatementAcceptedAt: new Date(), healthConsentAcceptedAt }
-      })
-      return authMiddleware({
-        path,
-        cookies: { 'next-auth.session-token': 'tok-dev' },
-        context: {}
-      } as any)
+  it('keeps services out of developer accounts, also for a coach who acts as one', async () => {
+    const connect = (path: string, user: object, headers = {}) => {
+      baseSessionMock.mockResolvedValue({ user: { id: 'coach-1', deactivatedAt: null } })
+      userFindUniqueMock.mockResolvedValue({ id: 'athlete-1', ...user })
+      return getServerSession({ path, headers, cookies: {}, context: {} } as any)
     }
+    const developer = { developerStatementAcceptedAt: new Date(), healthConsentAcceptedAt: null }
+    const athlete = { ...developer, healthConsentAcceptedAt: new Date() }
+    const actAs = { 'x-act-as-user': 'athlete-1' }
+    const refused = { statusCode: 403 }
 
-    await expect(request('/api/integrations/intervals', null)).rejects.toMatchObject({
-      statusCode: 403
-    })
-    await expect(request('/api/integrations/garmin/authorize', null)).resolves.toEqual({
-      redirect: '/onboarding',
-      status: 302
-    })
-    await expect(request('/api/workouts', null)).resolves.toBeUndefined()
-    await expect(request('/api/integrations/intervals', new Date())).resolves.toBeUndefined()
+    const path = '/api/integrations/intervals'
+    await expect(connect(path, developer)).rejects.toMatchObject(refused)
+    await expect(connect(`${path}/?x=a.js`, developer)).rejects.toMatchObject(refused)
+    await expect(connect(path, developer, actAs)).rejects.toMatchObject(refused)
+    await expect(connect(path, athlete, actAs)).resolves.toBeTruthy()
+    await expect(connect('/api/workouts', developer)).resolves.toBeTruthy()
+    expect(userFindUniqueMock.mock.calls.at(-2)![0].where).toEqual({ id: 'athlete-1' })
   })
 })

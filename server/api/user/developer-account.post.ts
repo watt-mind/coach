@@ -3,6 +3,8 @@ import { rejectCredentialsForOthers } from '../../utils/acting-as-athlete'
 import { logAction } from '../../utils/audit'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { dropServiceTokens } from '../../utils/developer-account'
+import { revokeStravaAuthorization } from '../../utils/strava'
 import {
   DEVELOPER_STATEMENT_VERSION,
   PRIVACY_POLICY_VERSION,
@@ -17,6 +19,9 @@ const bodySchema = z.object({
   testDataOnly: z.literal(true)
 })
 
+const alreadySetUp = () =>
+  createError({ statusCode: 409, message: 'This account is already set up' })
+
 export default defineEventHandler(async (event) => {
   const { id: userId } = await requireAuth(event)
   rejectCredentialsForOthers(event.context.session)
@@ -26,11 +31,43 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Accept the developer statement to continue' })
   }
 
+  // Only a new account. One that holds an athlete's data stays what it is, also when it is from
+  // before we asked for consent.
+  const newAccount = {
+    id: userId,
+    termsAcceptedAt: null,
+    healthConsentAcceptedAt: null,
+    workouts: { none: {} },
+    wellness: { none: {} },
+    nutrition: { none: {} },
+    plannedWorkouts: { none: {} }
+  }
+  const user = await prisma.user.findFirst({
+    where: newAccount,
+    select: {
+      integrations: {
+        where: { provider: 'strava' },
+        select: { id: true, accessToken: true, refreshToken: true }
+      }
+    }
+  })
+  if (!user) throw alreadySetUp()
+
+  // Signing up with Strava or Intervals.icu has connected it already. Nothing was fetched yet.
+  for (const integration of user.integrations) {
+    if (!(await revokeStravaAuthorization(integration))) {
+      // Keep the tokens: without them the authorization could not be revoked later.
+      throw createError({
+        statusCode: 502,
+        message: 'Strava could not confirm the disconnect. Please try again in a few minutes.'
+      })
+    }
+  }
+
   const now = new Date()
-  const created = await prisma.$transaction(async (tx) => {
-    // Only a new account. One that holds an athlete's data must not lose its health consent.
+  await prisma.$transaction(async (tx) => {
     const { count } = await tx.user.updateMany({
-      where: { id: userId, termsAcceptedAt: null, healthConsentAcceptedAt: null },
+      where: newAccount,
       data: {
         termsAcceptedAt: now,
         termsVersion: parsed.data.termsVersion,
@@ -39,14 +76,10 @@ export default defineEventHandler(async (event) => {
         developerStatementVersion: parsed.data.statementVersion
       }
     })
-    if (count === 0) return false
-    // Signing up with Strava or Intervals.icu has connected it already. Nothing was fetched yet.
+    if (count === 0) throw alreadySetUp()
     await tx.integration.deleteMany({ where: { userId } })
-    return true
+    await dropServiceTokens(tx, userId)
   })
-  if (!created) {
-    throw createError({ statusCode: 409, message: 'This account is already set up' })
-  }
 
   await logAction({
     userId,
