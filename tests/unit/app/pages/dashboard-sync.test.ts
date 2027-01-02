@@ -6,6 +6,7 @@ import { defineComponent, nextTick, ref, type Component } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import NutritionFuelingCard from '../../../../app/components/dashboard/NutritionFuelingCard.vue'
+import { PAGE_GRACE_MS } from '../../../../app/composables/usePageLoad'
 import { MIDNIGHT_SPREAD_MS } from '../../../../app/composables/useZonedDay'
 import DashboardPage from '../../../../app/pages/dashboard.vue'
 import { useIntegrationStore } from '../../../../app/stores/integrations'
@@ -111,7 +112,7 @@ const FuelingCard = defineComponent({
 })
 
 async function mountPage(stubs: Record<string, Component | boolean> = {}) {
-  const wrapper = await mountSuspended(DashboardPage, {
+  const mounted = mountSuspended(DashboardPage, {
     shallow: true,
     global: {
       renderStubDefaultSlot: true,
@@ -130,6 +131,9 @@ async function mountPage(stubs: Record<string, Component | boolean> = {}) {
       }
     }
   })
+  // The page and its cards wait a moment for slow answers, which a stopped clock would never end
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(PAGE_GRACE_MS + 500)
+  const wrapper = await mounted
 
   await flushPromises()
   await nextTick()
@@ -740,7 +744,7 @@ describe('Dashboard server data on hydration', () => {
     user.profile = { id: 'a', timezone: 'UTC' }
     user.profileHydratedFromSsr = true
     useState('onboarding-status').value = { activationComplete: true }
-    useRecommendationStore().startDay(new Date().toISOString().slice(0, 10))
+    useRecommendationStore().startDay(new Date().toISOString().slice(0, 10), 'a')
     useRecommendationStore().setTodayWorkouts([{ title: 'Ride' }])
     useRecommendationStore().todayRecommendation = { id: 'advice' }
   })
@@ -752,7 +756,12 @@ describe('Dashboard server data on hydration', () => {
     vi.unstubAllGlobals()
   })
 
-  async function hydrate(age: number, skew = 0, type = 'navigate') {
+  async function hydrate(
+    age: number,
+    skew = 0,
+    type = 'navigate',
+    stubs: Record<string, Component> = {}
+  ) {
     useState('dashboard-render').value = {
       accountId: 'a',
       athleteId: 'a',
@@ -765,7 +774,7 @@ describe('Dashboard server data on hydration', () => {
     vi.spyOn(performance, 'now').mockReturnValue(100 + age)
     await flushPromises()
     fetch.mockClear()
-    return mountPage()
+    return mountPage(stubs)
   }
 
   it.each([0, -120000, 120000])('reuses a slow fresh page with clock offset %i', async (skew) => {
@@ -802,6 +811,30 @@ describe('Dashboard server data on hydration', () => {
       await flushPromises()
       expect(store.todayRecommendation).toEqual({ id: 'updated' })
     } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('draws the cards the server had no answer for as loading, until the browser has it', async () => {
+    const delivered = useState<string[]>('page:today:delivered')
+    delivered.value = ['events', 'pmc']
+    const drawn: Record<string, boolean[]> = { activity: [], upcoming: [], nutrition: [] }
+    const card = (name: string) =>
+      defineComponent({
+        props: ['loading'],
+        setup: (props) => () => void drawn[name]!.push(Boolean(props.loading))
+      })
+    const wrapper = await hydrate(100, 0, 'navigate', {
+      DashboardRecentActivityCard: card('activity'),
+      DashboardNextUpCard: card('upcoming'),
+      DashboardNutritionFuelingCard: card('nutrition')
+    })
+    try {
+      for (const [name, loading] of Object.entries(drawn)) {
+        expect([name, loading[0], loading.at(-1)]).toEqual([name, true, false])
+      }
+    } finally {
+      delivered.value = []
       wrapper.unmount()
     }
   })

@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
           </div>
         </template>
       </UDashboardNavbar>
@@ -909,12 +907,15 @@
   const coachingStore = useCoachingStore()
   const currentUserId = computed(() => useUserStore().user?.id)
 
-  const team = ref<any>(null)
+  const team = usePageState<any>(`coaching-team:${route.params.id}:team`, () => null)
   useHead({ title: () => team.value?.name || t.value('nav_team') })
 
-  const roster = ref<any[]>([])
+  const roster = usePageState<any[]>(`coaching-team:${route.params.id}:roster`, () => [])
   const isActiveInvite = useInviteExpiry()
-  const loadedInvites = ref<any[]>([])
+  const loadedInvites = usePageState<any[]>(
+    `coaching-team:${route.params.id}:loadedInvites`,
+    () => []
+  )
   const invites = computed(() => loadedInvites.value.filter(isActiveInvite))
   const rosterError = ref(false)
   const invitesError = ref(false)
@@ -922,7 +923,8 @@
   const retryingInvites = ref(false)
   const refreshing = ref(false)
   const myCoachedAthletes = ref<any[]>([])
-  const loading = ref(true)
+  const loading = usePageLoading(`coaching-team:${route.params.id}`)
+  const fetchPage = usePageFetch()
   const creatingInvite = ref(false)
   const creatingAthleteInvite = ref(false)
   const isInviteModalOpen = ref(false)
@@ -1175,11 +1177,12 @@
   async function loadRoster() {
     const teamId = route.params.id as string
     try {
-      const data = await $fetch<any, string & {}>(`/api/coaching/teams/${teamId}/roster`)
+      const data = await fetchPage(`/api/coaching/teams/${teamId}/roster`)
       roster.value = (data as any[]) || []
       rosterError.value = false
       return true
     } catch (e) {
+      if (import.meta.server) throw e
       console.error(e)
       roster.value = []
       rosterError.value = true
@@ -1190,7 +1193,7 @@
   async function loadInvites() {
     const teamId = route.params.id as string
     try {
-      const data = await $fetch<any, string & {}>(`/api/coaching/teams/${teamId}/invites`)
+      const data = await fetchPage(`/api/coaching/teams/${teamId}/invites`)
       loadedInvites.value = (data as any[]) || []
       invitesError.value = false
       return true
@@ -1201,6 +1204,7 @@
         invitesError.value = false
         return true
       }
+      if (import.meta.server) throw e
       console.error(e)
       invitesError.value = true
       return false
@@ -1247,10 +1251,13 @@
     const teamId = route.params.id as string
     refreshing.value = true
     try {
-      team.value = await $fetch<any, string & {}>(`/api/coaching/teams/${teamId}`)
-
-      await Promise.all([loadRoster(), loadInvites()])
+      await loadAll([
+        fetchPage(`/api/coaching/teams/${teamId}`).then((data) => (team.value = data)),
+        loadRoster(),
+        loadInvites()
+      ])
     } catch (e) {
+      if (import.meta.server) throw e
       console.error(e)
       toast.add({
         title: t.value('team_detail_toast_team_load_failed', 'Failed to load team data'),
@@ -1477,7 +1484,7 @@
     }
   }
 
-  onMounted(async () => {
+  await usePageLoad(`coaching-team:${route.params.id}`, async () => {
     await refreshTeam()
     loading.value = false
   })

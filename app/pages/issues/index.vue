@@ -132,10 +132,8 @@
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <ClientOnly>
-            <DashboardTriggerMonitorButton />
-            <NotificationDropdown />
-          </ClientOnly>
+          <DashboardTriggerMonitorButton />
+          <NotificationDropdown />
           <UButton
             color="primary"
             variant="solid"

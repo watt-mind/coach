@@ -92,7 +92,8 @@
   const { errorText } = useServerMessage()
   const toast = useToast()
 
-  const proposal = ref<Proposal | null>(null)
+  const { dayKey } = useAthleteDay()
+  const { proposal, load } = useTodayPlanProposal<Proposal>(dayKey.value)
   const sending = ref<Answer | null>(null)
   const kind = computed(() => proposal.value?.kind.toLowerCase())
   const isAccepted = computed(() => proposal.value?.status === 'ACCEPTED')
@@ -112,16 +113,6 @@
     })
   }
 
-  async function load() {
-    try {
-      const response = await $fetch<{ proposal: Proposal | null }>('/api/plan-proposals/current')
-      proposal.value = response.proposal
-    } catch (error) {
-      // An extra on the page: without it Today still answers what to do.
-      console.error('Failed to load the plan suggestion:', error)
-    }
-  }
-
   async function answer(choice: Answer) {
     if (!proposal.value || sending.value) return
     sending.value = choice
@@ -138,11 +129,9 @@
         description: errorText(error),
         color: 'error'
       })
-      await load()
+      await load.reload()
     } finally {
       sending.value = null
     }
   }
-
-  onMounted(load)
 </script>

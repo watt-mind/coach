@@ -38,6 +38,7 @@
   })
 
   const userStore = useUserStore()
+  if (user.value) void usePageCredits()
   const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
   const nutritionEnabled = computed(
     () =>
@@ -56,6 +57,7 @@
       await Promise.all([userStore.fetchUser(), userStore.fetchProfile()])
     }
   })
+  if (import.meta.server && user.value) useServerReads().restart()
 
   onMounted(() => {
     if (!userStore.user) {

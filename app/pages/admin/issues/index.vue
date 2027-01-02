@@ -159,10 +159,8 @@
         </template>
         <template #right>
           <div class="flex items-center gap-3">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-              <NotificationDropdown />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
+            <NotificationDropdown />
             <UButton
               aria-label="Refresh"
               icon="i-ph-arrows-clockwise-bold"

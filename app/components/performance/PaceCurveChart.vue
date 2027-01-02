@@ -1,13 +1,6 @@
 <template>
   <div class="w-full">
-    <div
-      v-if="loading"
-      class="flex h-52 flex-col items-center justify-center gap-4 sm:h-[300px]"
-      role="status"
-    >
-      <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-primary" />
-      <p class="text-xs font-medium text-muted">{{ t('pace_curve_loading') }}</p>
-    </div>
+    <USkeleton v-if="loading" class="h-80 w-full sm:h-[26rem]" />
 
     <div v-else-if="hasFailed" class="flex h-24 flex-col items-center justify-center gap-3">
       <p class="text-center text-sm text-muted">{{ t('pace_curve_load_failed') }}</p>
@@ -16,7 +9,7 @@
         variant="outline"
         size="sm"
         icon="i-ph-arrows-clockwise-bold"
-        @click="load()"
+        @click="refresh()"
       >
         {{ $t({ key: 'retry', ns: 'common' }) }}
       </UButton>
@@ -110,35 +103,23 @@
   const theme = useTheme()
 
   const isActive = ref(true)
-  const loading = ref(true)
-  const hasFailed = ref(false)
-  const curves = ref<{ current: PacePoint[]; allTime: PacePoint[] } | null>(null)
-
   const bandsPlugin = freshnessBandsPlugin(() => true)
 
-  // Only the answer for the latest selection may be shown
-  let latestRequest = 0
-
-  async function load() {
-    const request = ++latestRequest
-    const isLatest = () => isActive.value && request === latestRequest
-    loading.value = true
-    hasFailed.value = false
-    try {
-      const data = await $fetch<any, string & {}>('/api/workouts/pace-curve', {
+  const fetchPage = usePageFetch()
+  const {
+    data: curves,
+    pending: loading,
+    error,
+    refresh
+  } = usePageData<{ current: PacePoint[]; allTime: PacePoint[] }>(
+    () => `pace-curve:${props.days}:${props.sport}:${joinTagQuery(props.tags)}`,
+    () =>
+      fetchPage('/api/workouts/pace-curve', {
         query: { days: props.days, sport: props.sport, tags: joinTagQuery(props.tags) }
       })
-      if (isLatest()) curves.value = data
-    } catch (error) {
-      console.error('Error fetching pace curve:', error)
-      if (isLatest()) hasFailed.value = true
-    } finally {
-      if (isLatest()) loading.value = false
-    }
-  }
+  )
+  const hasFailed = computed(() => Boolean(error.value) && !curves.value)
 
-  watch(() => [props.days, props.sport, props.tags?.join(',')], load)
-  onMounted(load)
   onBeforeUnmount(() => {
     isActive.value = false
   })

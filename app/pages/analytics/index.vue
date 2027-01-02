@@ -886,9 +886,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
           </div>
         </template>
       </UDashboardNavbar>

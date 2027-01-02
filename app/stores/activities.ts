@@ -7,9 +7,10 @@ export const useActivityStore = defineStore('activity', () => {
   async function fetchRecentActivity() {
     loading.value = true
     try {
-      const data = await ($fetch as any)('/api/activity/recent')
+      const data = await usePageFetch()('/api/activity/recent')
       recentActivity.value = data
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Error fetching recent activity:', error)
     } finally {
       loading.value = false

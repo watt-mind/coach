@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { computed, ref } from 'vue'
+import { flushPromises } from '@vue/test-utils'
+import { computed } from 'vue'
 import { expect, it, vi } from 'vitest'
 import MonthlyComparisonCard from '../../../../app/components/dashboard/MonthlyComparisonCard.vue'
 
@@ -12,33 +13,29 @@ vi.mock('@tolgee/vue', async (importOriginal) => ({
 vi.mock('vue-chartjs', () => ({ Line: { name: 'Line', props: ['data'], template: '<div />' } }))
 
 const { month } = vi.hoisted(() => ({ month: { last: 0 } }))
-mockNuxtImport('useFetch', () => (url: string) => {
+mockNuxtImport('usePageFetch', () => () => async (url: string) => {
   const day = (value: number) => ({
     cumulative: {
       1: { tss: value, duration: value, distance: value, elevation: value, count: value }
     },
     daily: {}
   })
-  return {
-    data: ref(
-      url === '/api/stats/monthly-comparison'
-        ? {
-            todayDay: 1,
-            currentMonth: { ...day(30), days: 28, plannedDaily: {}, plannedCumulative: {} },
-            lastMonth: day(month.last)
-          }
-        : []
-    ),
-    pending: ref(false),
-    error: ref(null),
-    refresh: vi.fn()
-  }
+  return url === '/api/stats/monthly-comparison'
+    ? {
+        todayDay: 1,
+        currentMonth: { ...day(30), days: 28, plannedDaily: {}, plannedCumulative: {} },
+        lastMonth: day(month.last)
+      }
+    : []
 })
 
 async function change(last: number) {
   month.last = last
   const wrapper = await mountSuspended(MonthlyComparisonCard)
-  return wrapper.findAll('dd')[2]!.text()
+  await flushPromises()
+  const text = wrapper.findAll('dd')[2]!.text()
+  wrapper.unmount()
+  return text
 }
 
 it('shows a dash for the change against a month without training', async () => {
@@ -64,6 +61,7 @@ it('stops the comparison line on the last day of February', async () => {
   for (let day = 28; day <= 31; day++) {
     state.data.lastMonth.cumulative[day] = { tss: 50, duration: 50 }
   }
+  state.data = { ...state.data }
   const last = state.chartData.datasets.find((line: any) => line.label === state.lastMonthName)
   expect(last.data.slice(27)).toEqual([50, null, null, null])
   wrapper.unmount()

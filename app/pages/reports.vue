@@ -128,7 +128,7 @@
 
         <!-- Reports Table -->
         <div class="bg-default rounded-xl overflow-hidden border border-default">
-          <div v-if="reportStore.status === 'pending'" class="hidden md:block overflow-x-auto">
+          <div v-if="isLoading" class="hidden md:block overflow-x-auto">
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted">
                 <tr>
@@ -159,7 +159,7 @@
             </table>
           </div>
 
-          <div v-if="reportStore.status === 'pending'" class="divide-y divide-default md:hidden">
+          <div v-if="isLoading" class="divide-y divide-default md:hidden">
             <UCard
               v-for="i in 3"
               :key="`report-mobile-skeleton-${i}`"
@@ -386,11 +386,12 @@
     }))
   )
 
-  // Fetch data on mount
-  onMounted(async () => {
-    reportStore.fetchReports()
-    fetchTemplates()
-  })
+  // What is already listed stays while it is loaded again
+  const isLoading = computed(
+    () => ['idle', 'pending'].includes(reportStore.status) && !reportStore.reports.length
+  )
+  onMounted(() => void fetchTemplates())
+  await usePageLoad('reports', () => reportStore.fetchReports())
 
   const fetchTemplates = async () => {
     loadingTemplates.value = true

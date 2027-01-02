@@ -8,8 +8,8 @@ const { state, request } = vi.hoisted(() => ({ state: {} as any, request: vi.fn(
 
 mockNuxtImport('useReportI18n', () => () => ({ tr: (key: string) => key }))
 mockNuxtImport('useFormat', () => () => ({ formatDate: () => '' }))
-mockNuxtImport('useRequestFetch', () => () => request)
-mockNuxtImport('useAsyncData', () => () => ({ data: state.report, pending: ref(false) }))
+mockNuxtImport('usePageFetch', () => () => request)
+mockNuxtImport('usePageData', () => async () => ({ data: state.report, pending: ref(false) }))
 vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: ref((key: string) => key) }),
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })

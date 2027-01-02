@@ -38,9 +38,10 @@
   const { t } = useTranslate('dashboard')
   const toast = useToast()
 
-  const isVisible = ref(false)
+  const { notice } = useTodayEmailNotice()
+  const isVisible = computed(() => notice.value?.show === true)
   /** Whether the daily email is known to be wanted. If not, it stays off. */
-  const dailyChosen = ref(false)
+  const dailyChosen = computed(() => notice.value?.dailyChosen === true)
   const saving = ref<'on' | 'off' | null>(null)
 
   async function answer(choice: 'on' | 'off') {
@@ -54,7 +55,7 @@
           ...(choice === 'on' && !dailyChosen.value ? { dailyCoach: false } : {})
         }
       })
-      isVisible.value = false
+      notice.value = null
       if (choice === 'on') {
         toast.add({
           title: t.value('emails_off_notice_on_title'),
@@ -76,15 +77,4 @@
       saving.value = null
     }
   }
-
-  onMounted(async () => {
-    try {
-      const notice = await ($fetch as any)('/api/profile/email-notice')
-      dailyChosen.value = notice.dailyChosen === true
-      isVisible.value = notice.show === true
-    } catch (error) {
-      // The notice can wait for the next visit.
-      console.error('Failed to check the email notice', error)
-    }
-  })
 </script>

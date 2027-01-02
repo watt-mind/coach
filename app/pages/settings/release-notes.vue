@@ -82,11 +82,10 @@
 
   const { t } = useTranslate('settings')
 
-  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
-  const requestFetch = useRequestFetch() as any
-  const { data, pending, error, refresh } = useAsyncData<any[]>('releases', () =>
+  const requestFetch = usePageFetch()
+  const { data, pending, error, refresh } = (await usePageData<any[]>('releases', () =>
     requestFetch('/api/releases')
-  ) as any
+  )) as any
 
   useHead(
     computed(() => ({

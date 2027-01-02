@@ -110,11 +110,13 @@ it('shows the power target, or asks for the duration it needs', async () => {
   expect(shown.text()).toContain('race_plan_power_long_ride {"time":"2:00:00"}')
   shown.unmount()
 
+  clearPageState()
   const asking = await open({ power: null, powerNeedsDuration: true, hasNutrition: false })
   await asking.find('button').trigger('click')
   expect(asking.emitted('edit')).toHaveLength(1)
   asking.unmount()
 
+  clearPageState()
   const without = await open({ power: null, powerNeedsDuration: false })
   expect(without.text()).not.toContain('race_plan_power')
   without.unmount()

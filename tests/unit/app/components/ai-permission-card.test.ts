@@ -6,11 +6,15 @@ import { ref } from 'vue'
 import AiPermissionCard from '../../../../app/components/dashboard/AiPermissionCard.vue'
 
 const { state } = vi.hoisted(() => ({
-  state: { coaching: false, impersonation: null as object | null }
+  state: { coaching: false, impersonation: null as object | null, maxAge: 0, closed: null as any }
 }))
 mockNuxtImport('useAuth', () => () => ({ data: ref({ user: { id: 'a' } }) }) as any)
 mockNuxtImport('useCoachingStore', () => () => ({ isCoachingMode: state.coaching }) as any)
-mockNuxtImport('useCookie', () => () => ref(state.impersonation) as any)
+mockNuxtImport('useCookie', () => (name: string, options: { maxAge: number }) => {
+  if (!name.startsWith('cw-closed-')) return ref(state.impersonation) as any
+  state.maxAge = options.maxAge
+  return state.closed
+})
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }) as any)
 vi.mock('@tolgee/vue', async (importOriginal) => {
   const translate = (key: string) => key
@@ -30,7 +34,7 @@ const isShown = async () => (await open()).find('section').exists()
 
 beforeEach(() => {
   localStorage.clear()
-  Object.assign(state, { coaching: false, impersonation: null })
+  Object.assign(state, { coaching: false, impersonation: null, closed: ref(null) })
   api.mockReset().mockResolvedValue({ granted: true, version: '1' })
   vi.stubGlobal('$fetch', api)
 })
@@ -61,7 +65,19 @@ it('saves nothing for Not now, and asks this athlete again after 30 days', async
   expect(api).toHaveBeenCalledTimes(1)
   expect(await isShown()).toBe(false)
 
-  localStorage.setItem('ai-permission-later:a', String(Date.now() - 31 * 24 * 60 * 60 * 1000))
+  const day = 24 * 60 * 60
+  expect(state.maxAge).toBe(30 * day)
+  state.closed = ref(null)
+  localStorage.setItem('ai-permission-later:a', String(Date.now() - 31 * day * 1000))
+  expect(await isShown()).toBe(true)
+})
+
+it('stays closed for an athlete who closed it before the cookie existed, not for another', async () => {
+  localStorage.setItem('ai-permission-later:a', String(Date.now()))
+  expect(await isShown()).toBe(false)
+
+  localStorage.clear()
+  state.closed = ref('b')
   expect(await isShown()).toBe(true)
 })
 

@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
 
             <UButton
               :aria-label="t('detail_share')"
@@ -529,11 +527,12 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const { formatDateUTC, formatWeight, timezone } = useFormat()
   const userStore = useUserStore()
-  const wellness = ref<any>(null)
+  const wellness = usePageState<any>(`wellness-day:${route.params.id}:wellness`, () => null)
   const isProcessing = computed(() =>
     isAnalysisProcessing(wellness.value?.aiAnalysisStatus, wellness.value?.updatedAt)
   )
-  const loading = ref(true)
+  const loading = usePageLoading(`wellness-day:${route.params.id}`)
+  const fetchPage = usePageFetch()
   const error = ref<string | null>(null)
 
   // Feature states
@@ -673,8 +672,9 @@
 
     try {
       const id = route.params.id as string
-      wellness.value = await $fetch<any, string & {}>(`/api/wellness/${id}`)
+      wellness.value = await fetchPage(`/api/wellness/${id}`)
     } catch (e: any) {
+      if (import.meta.server) throw e
       console.error('Error fetching wellness:', e)
       error.value = errorText(e) || t.value('detail_load_failed')
     } finally {
@@ -832,9 +832,7 @@
   })
 
   // Load data on mount
-  onMounted(() => {
-    fetchWellness()
-  })
+  await usePageLoad(`wellness-day:${route.params.id}`, fetchWellness)
 
   // Neutral on purpose: a day's difference from the week is neither good nor bad.
   function getTrend(metric: string) {

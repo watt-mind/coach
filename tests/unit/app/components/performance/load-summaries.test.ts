@@ -11,11 +11,9 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => computed(() => ({ getLanguage: () => 'en' }))
 }))
 
-mockNuxtImport('useFetch', () => async () => ({
-  data: ref({
-    period: { totalDuration: 0, totalDistance: 0, totalTSS: 0 },
-    load: { chronicLoad: 8, workloadRatio: 0, hasEnoughHistory: true }
-  })
+mockNuxtImport('usePageFetch', () => () => async () => ({
+  period: { totalDuration: 0, totalDistance: 0, totalTSS: 0 },
+  load: { chronicLoad: 8, workloadRatio: 0, hasEnoughHistory: true }
 }))
 
 it('shows a load ratio of zero after a week off (CW-1431)', async () => {

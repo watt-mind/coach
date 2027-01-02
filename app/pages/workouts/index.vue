@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <LayoutPageNavbarActions :overflow-items="workoutsOverflowItems">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
 
             <USelect
               v-model="selectedPeriod"
@@ -103,6 +101,7 @@
           >
             <!-- Summary Stats (Mini) -->
             <WorkoutSummary
+              :loading="loading"
               :total-workouts="totalWorkouts"
               :analyzed-workouts="analyzedWorkouts"
               :avg-score="avgScore"
@@ -204,9 +203,7 @@
                   </h2>
                 </div>
               </template>
-              <div v-if="workoutTrendsLoading" class="h-[320px] flex items-center justify-center">
-                <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
-              </div>
+              <USkeleton v-if="workoutTrendsLoading" class="h-[320px] w-full" />
               <div v-else class="flex justify-center h-[320px]">
                 <ClientOnly>
                   <RadarChart
@@ -600,8 +597,9 @@
   const colorMode = useColorMode()
   const theme = useTheme()
   const userStore = useUserStore()
-  const loading = ref(true)
-  const allWorkouts = ref<any[]>([])
+  const loading = usePageLoading('workouts')
+  const fetchPage = usePageFetch()
+  const allWorkouts = usePageState<any[]>('workouts', () => [])
   const currentPage = ref(1)
   const itemsPerPage = 20
 
@@ -760,22 +758,24 @@
     { label: 'Garmin', value: 'garmin' }
   ])
 
-  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
-  const requestFetch = useRequestFetch() as any
   const [
     { data: workoutTagsData },
     { data: workoutTrendsData, pending: workoutTrendsLoading, refresh: refreshWorkoutTrends }
-  ] = (await Promise.all([
-    useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
-      requestFetch('/api/workouts/tags')
+  ] = await Promise.all([
+    usePageData<Array<{ value: string; count: number }>>('workouts-tags', () =>
+      fetchPage('/api/workouts/tags')
     ),
-    useFetch('/api/scores/workout-trends', {
-      query: computed(() => ({
-        days: selectedPeriod.value === ALL_TIME ? 'all' : selectedPeriod.value,
-        tags: joinTagQuery(selectedWorkoutTags.value)
-      }))
-    })
-  ])) as any
+    usePageData<any>(
+      () => `workouts-trends:${selectedPeriod.value}:${joinTagQuery(selectedWorkoutTags.value)}`,
+      () =>
+        fetchPage('/api/scores/workout-trends', {
+          query: {
+            days: selectedPeriod.value === ALL_TIME ? 'all' : selectedPeriod.value,
+            tags: joinTagQuery(selectedWorkoutTags.value)
+          }
+        })
+    )
+  ])
 
   // The scores cover the athlete's last days, so a new day brings other ones.
   watch(localDay, () => refreshWorkoutTrends())
@@ -789,6 +789,8 @@
 
   // Fetch all workouts
   let latestFetch = 0
+  /** A longer history would make the page itself slow to arrive, so the browser asks for it. */
+  const MAX_WORKOUTS_IN_PAGE = 500
 
   let loadedTags: string | undefined
 
@@ -796,6 +798,13 @@
     const fetchId = ++latestFetch
     loading.value = true
     const tags = joinTagQuery(selectedWorkoutTags.value)
+    if (import.meta.server) {
+      const limit = MAX_WORKOUTS_IN_PAGE + 1
+      const workouts = await fetchPage('/api/workouts', { query: { limit, tags, compact: true } })
+      if (workouts.length === limit) return false
+      allWorkouts.value = workouts
+      return
+    }
     try {
       // A 5,000-workout history fits in one compact response, with room to detect the end.
       const workouts = await fetchAllPages<any>(
@@ -1990,8 +1999,5 @@
     await fetchWorkouts()
   })
 
-  // Load data on mount
-  onMounted(() => {
-    fetchWorkouts()
-  })
+  await usePageLoad('workouts', fetchWorkouts)
 </script>

@@ -11,11 +11,15 @@ const { failed, answer } = vi.hoisted(() => ({
 }))
 
 mockNuxtImport('useUserRunsState', () => () => ({ onTaskCompleted: vi.fn(), onTaskFailed: failed }))
-mockNuxtImport('useAsyncData', () => async () => ({
-  data: answer.data,
-  pending: ref(answer.pending.value),
-  refresh: answer.refresh
-}))
+mockNuxtImport('usePageData', () => () => {
+  const page = {
+    data: answer.data,
+    pending: ref(answer.pending.value),
+    error: ref(null),
+    refresh: answer.refresh
+  }
+  return Object.assign(Promise.resolve(page), page) as any
+})
 vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) })
 }))

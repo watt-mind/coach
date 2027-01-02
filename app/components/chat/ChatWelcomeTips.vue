@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-col items-center justify-center h-full text-center p-6 text-muted">
     <div class="mb-6 p-4 rounded-full bg-primary/10">
-      <UIcon name="i-ph-sparkle-bold" class="w-10 h-10 text-muted" />
+      <UIcon name="i-ph-sparkle-bold" class="size-10 shrink-0 text-muted" />
     </div>
     <h2 class="text-lg font-semibold text-highlighted mb-2">{{ t('welcome_title') }}</h2>
     <p class="max-w-sm mb-8 text-sm">

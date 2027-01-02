@@ -1,9 +1,6 @@
 <template>
   <div class="bg-default rounded-xl overflow-hidden border border-default">
-    <div v-if="loading" class="p-8 text-center text-toned">
-      <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin mx-auto mb-2" />
-      {{ t('table_loading') }}
-    </div>
+    <UiRowsSkeleton v-if="loading" :rows="6" />
 
     <UiEmptyState
       v-else-if="events.length === 0"

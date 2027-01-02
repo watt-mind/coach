@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
             <UButton
               color="primary"
               variant="solid"
@@ -60,7 +58,7 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                :loading="retryingList || loading"
+                :loading="retryingList || isReloading"
                 :label="tr('athletes_list_error_retry', 'Retry')"
                 @click="
                   () => {
@@ -90,7 +88,7 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                :loading="retryingRequests || loading"
+                :loading="retryingRequests || isReloading"
                 :label="tr('athletes_requests_error_retry', 'Retry')"
                 @click="
                   () => {
@@ -120,7 +118,7 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                :loading="retryingInvites || loading"
+                :loading="retryingInvites || isReloading"
                 :label="tr('athletes_invites_error_retry', 'Retry')"
                 @click="
                   () => {
@@ -572,20 +570,22 @@
     ]
   })
 
-  const athletes = ref<any[]>([])
-  const groups = ref<any[]>([])
-  const teams = ref<any[]>([])
+  const athletes = usePageState<any[]>('coaching-athletes:athletes', () => [])
+  const groups = usePageState<any[]>('coaching-athletes:groups', () => [])
+  const teams = usePageState<any[]>('coaching-athletes:teams', () => [])
   const activeGroupId = ref('all')
-  const loading = ref(true)
+  const loading = usePageLoading('coaching-athletes')
+  const isReloading = ref(false)
+  const fetchPage = usePageFetch()
   const connecting = ref(false)
   const creatingInvite = ref(false)
   const isConnectModalOpen = ref(false)
   const connectCode = ref('')
   const inviteEmail = ref('')
   const isActiveInvite = useInviteExpiry()
-  const loadedInvites = ref<any[]>([])
+  const loadedInvites = usePageState<any[]>('coaching-athletes:loadedInvites', () => [])
   const pendingInvites = computed(() => loadedInvites.value.filter(isActiveInvite))
-  const pendingRequests = ref<any[]>([])
+  const pendingRequests = usePageState<any[]>('coaching-athletes:pendingRequests', () => [])
   const listError = ref(false)
   const invitesError = ref(false)
   const requestsError = ref(false)
@@ -625,7 +625,7 @@
   // error state with a retry, while a successful empty response clears it.
   async function loadPendingInvites() {
     try {
-      const data = await $fetch<any, string & {}>('/api/coaching/athletes/invites')
+      const data = await fetchPage('/api/coaching/athletes/invites')
       loadedInvites.value = (data as any[]) || []
       invitesError.value = false
       return true
@@ -636,6 +636,7 @@
         invitesError.value = false
         return true
       }
+      if (import.meta.server) throw e
       console.error(e)
       invitesError.value = true
       return false
@@ -644,11 +645,12 @@
 
   async function loadPendingRequests() {
     try {
-      const data = await $fetch<any, string & {}>('/api/coaching/athletes/requests')
+      const data = await fetchPage('/api/coaching/athletes/requests')
       pendingRequests.value = (data as any[]) || []
       requestsError.value = false
       return true
     } catch (e) {
+      if (import.meta.server) throw e
       console.error(e)
       pendingRequests.value = []
       requestsError.value = true
@@ -698,9 +700,9 @@
   async function loadAthleteList() {
     try {
       const [athletesData, groupsData, teamsData] = await Promise.all([
-        $fetch<any, string & {}>('/api/coaching/athletes'),
-        $fetch<any, string & {}>('/api/coaching/groups'),
-        $fetch<any, string & {}>('/api/coaching/teams')
+        fetchPage('/api/coaching/athletes'),
+        fetchPage('/api/coaching/groups'),
+        fetchPage('/api/coaching/teams')
       ])
       athletes.value = athletesData as any[]
       groups.value = groupsData as any[]
@@ -708,6 +710,7 @@
       listError.value = false
       return true
     } catch (e) {
+      if (import.meta.server) throw e
       console.error(e)
       listError.value = true
       return false
@@ -732,10 +735,12 @@
   // Each loader owns its own failure, so one section going down no longer blanks the others.
   async function fetchData() {
     loading.value = true
+    isReloading.value = true
     try {
-      await Promise.all([loadAthleteList(), loadPendingInvites(), loadPendingRequests()])
+      await loadAll([loadAthleteList(), loadPendingInvites(), loadPendingRequests()])
     } finally {
       loading.value = false
+      isReloading.value = false
     }
   }
 
@@ -913,5 +918,5 @@
     router.push(`/coaching/athletes/${athlete.id}`)
   }
 
-  onMounted(fetchData)
+  await usePageLoad('coaching-athletes', fetchData)
 </script>

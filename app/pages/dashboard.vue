@@ -7,11 +7,10 @@
         </template>
         <template #right>
           <LayoutPageNavbarActions :overflow-items="dashboardOverflowItems">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-              <NotificationDropdown />
-            </ClientOnly>
+            <!-- First in the row: it appears later and must not push the others aside. -->
             <DashboardReleaseNotification />
+            <DashboardTriggerMonitorButton />
+            <NotificationDropdown />
             <UButton
               to="/workouts/upload"
               icon="i-ph-upload-simple-bold"
@@ -72,231 +71,220 @@
 
     <template #body>
       <div>
-        <ClientOnly>
-          <template #fallback>
-            <DashboardTodaySkeleton :summary="scheduledWorkout" />
-          </template>
+        <DashboardTodaySkeleton v-if="isLoading" />
 
-          <DashboardTodaySkeleton v-if="isLoading" :summary="scheduledWorkout" />
+        <!-- Onboarding View (New User) -->
+        <div v-else-if="showFullSetupHub && onboardingStatus" class="p-4 sm:p-6 max-w-6xl mx-auto">
+          <DashboardOnboardingView :status="onboardingStatus" @connect-later="handleConnectLater" />
+        </div>
 
-          <!-- Onboarding View (New User) -->
-          <div
-            v-else-if="showFullSetupHub && onboardingStatus"
-            class="p-4 sm:p-6 max-w-6xl mx-auto"
-          >
-            <DashboardOnboardingView
-              :status="onboardingStatus"
-              @connect-later="handleConnectLater"
-            />
-          </div>
-
-          <!-- Dashboard Grid -->
-          <template v-else>
-            <div class="mx-auto max-w-7xl space-y-3 sm:space-y-5">
-              <header class="sm:flex sm:items-end sm:justify-between sm:gap-6">
-                <div>
-                  <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-                    {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
-                  </h1>
-                  <p class="text-sm text-muted">{{ todayLabel }}</p>
-                </div>
-                <div class="sm:flex sm:items-center sm:gap-4">
-                  <UiGarminCredit class="sm:mt-0" />
-                  <div v-if="dataCredits?.strava" class="hidden sm:block">
-                    <UiDataAttribution provider="strava" />
-                  </div>
-                </div>
-              </header>
-
-              <DashboardSystemMessageCard />
-
-              <DashboardAiPermissionCard />
-
-              <div
-                v-if="!onboardingStatus"
-                class="flex items-center justify-between gap-3 rounded-xl border border-default bg-default px-4 py-3 sm:px-5"
-              >
-                <p class="text-sm text-muted" role="alert">
-                  {{ setupText('setup_status_load_failed') }}
-                </p>
-                <UButton
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  :loading="onboardingStatusLoading"
-                  @click="refreshOnboardingStatus"
-                >
-                  {{ $t({ key: 'retry', ns: 'common' }) }}
-                </UButton>
+        <!-- Dashboard Grid -->
+        <template v-else>
+          <div class="mx-auto max-w-7xl space-y-3 sm:space-y-5">
+            <header class="sm:flex sm:items-end sm:justify-between sm:gap-6">
+              <div>
+                <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                  {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
+                </h1>
+                <p class="text-sm text-muted">{{ todayLabel }}</p>
               </div>
-              <DashboardSetupProgressCard
-                v-else-if="showCompactSetupCard"
-                :status="onboardingStatus"
-                :is-starting="isStartingInsight"
-                @sync="handleSync"
-                @start-insight="handleStartInsight"
-                @complete="handleViewInsight"
-                @dismiss="handleCompleteSetup('setup_dismissed')"
-              />
-
-              <!-- The answer: what to do today, and whether the athlete is ready for it. -->
-              <DashboardTrainingRecommendationCard
-                @open-details="openRecommendationModal"
-                @open-checkin="openCheckinModal"
-                @sync="handleSync"
-              />
-
-              <DashboardPlanProposalCard :key="dayKey" @changed="onPlanChanged" />
-
-              <div class="grid grid-cols-1 items-start gap-3 sm:gap-5 lg:grid-cols-3">
-                <DashboardNutritionFuelingCard
-                  v-if="nutritionEnabled"
-                  class="lg:col-span-2"
-                  :nutrition="todayNutrition"
-                  :nutrition-date="dayKey"
-                  :active-feed="nutritionActiveFeed"
-                  :loading-feed="loadingNutrition"
-                  :settings="nutritionSettings"
-                  :weight="userStore.currentWeightKg || 75"
-                  :loading="loadingNutrition"
-                  :load-failed="nutritionFailed"
-                  @refresh="handleNutritionRefresh"
-                  @stale-feed="fetchTodayNutrition"
-                />
-                <DashboardNextUpCard
-                  :today="dayKey"
-                  :class="{ 'lg:col-span-3': !nutritionEnabled }"
-                  :workouts="upcomingWorkouts"
-                  :events="dashboardEvents"
-                  :loading="loadingUpcoming"
-                  :error="upcomingWorkoutsError"
-                  @retry="fetchUpcomingWorkouts"
-                />
-              </div>
-
-              <!-- One notice at a time: missing details can wait for the setup. -->
-              <DashboardMissingDataBanner
-                v-if="!showCompactSetupCard && missingFields.length > 0"
-                :missing-fields="missingFields"
-              />
-
-              <DashboardThresholdPaceNotice />
-
-              <DashboardEmailsOffNotice />
-
-              <UCard
-                v-if="userStore.losesAccessAfterTrial"
-                :ui="{ root: 'rounded-xl', body: 'p-4 sm:px-5 sm:py-4' }"
-              >
-                <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                  <div class="flex items-start gap-3">
-                    <UIcon
-                      name="i-ph-gift-bold"
-                      class="mt-0.5 size-5 shrink-0"
-                      :class="isTrialEndingSoon ? 'text-warning' : 'text-primary'"
-                    />
-                    <div>
-                      <div class="flex flex-wrap items-center gap-2">
-                        <h3 class="text-sm font-semibold text-highlighted">
-                          {{ trialAccessTitle }}
-                        </h3>
-                        <UBadge
-                          :color="isTrialEndingSoon ? 'warning' : 'neutral'"
-                          variant="subtle"
-                          size="sm"
-                        >
-                          {{ t('trial_badge') }}
-                        </UBadge>
-                      </div>
-                      <p class="max-w-xl text-sm text-muted">
-                        {{
-                          isTrialEndingSoon
-                            ? t('trial_ending_soon_desc', { date: trialEndsAtLabel })
-                            : t('trial_unlock_improvement')
-                        }}
-                      </p>
-                    </div>
-                  </div>
-                  <div class="flex shrink-0 items-center gap-2">
-                    <UButton to="/settings/ai" color="neutral" variant="ghost" size="sm">
-                      {{ t('trial_view_usage') }}
-                    </UButton>
-                    <UButton
-                      to="/settings/billing"
-                      :color="isTrialEndingSoon ? 'primary' : 'neutral'"
-                      :variant="isTrialEndingSoon ? 'solid' : 'outline'"
-                      size="sm"
-                    >
-                      {{ t('trial_keep_access') }}
-                    </UButton>
-                  </div>
+              <div class="sm:flex sm:items-center sm:gap-4">
+                <UiGarminCredit class="sm:mt-0" />
+                <div v-if="dataCredits?.strava" class="hidden sm:block">
+                  <UiDataAttribution provider="strava" />
                 </div>
-              </UCard>
+              </div>
+            </header>
 
-              <DashboardDataSyncStatusCard v-if="integrationStore.syncingData" />
+            <DashboardSystemMessageCard />
 
+            <DashboardAiPermissionCard />
+
+            <div
+              v-if="!onboardingStatus"
+              class="flex items-center justify-between gap-3 rounded-xl border border-default bg-default px-4 py-3 sm:px-5"
+            >
+              <p class="text-sm text-muted" role="alert">
+                {{ setupText('setup_status_load_failed') }}
+              </p>
               <UButton
-                v-if="!showMore"
+                size="sm"
                 color="neutral"
                 variant="outline"
-                size="lg"
-                block
-                trailing-icon="i-ph-caret-down-bold"
-                class="md:hidden"
-                @click="showMore = true"
+                :loading="onboardingStatusLoading"
+                @click="refreshOnboardingStatus"
               >
-                {{ t('today_more') }}
+                {{ $t({ key: 'retry', ns: 'common' }) }}
               </UButton>
+            </div>
+            <DashboardSetupProgressCard
+              v-else-if="showCompactSetupCard"
+              :status="onboardingStatus"
+              :is-starting="isStartingInsight"
+              @sync="handleSync"
+              @start-insight="handleStartInsight"
+              @complete="handleViewInsight"
+              @dismiss="handleCompleteSetup('setup_dismissed')"
+            />
 
-              <!-- The background to today's answer: on phones only on request. -->
-              <div
-                v-if="showSecondaryCards"
-                class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3"
-                :class="{ 'max-md:hidden': !showMore }"
-              >
-                <div class="flex flex-col gap-3 sm:gap-5 lg:col-span-2">
-                  <DashboardRecentActivityCard />
-                  <LazyDashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
+            <!-- The answer: what to do today, and whether the athlete is ready for it. -->
+            <DashboardTrainingRecommendationCard
+              :checkin-loading="isMissing('checkin')"
+              @open-details="openRecommendationModal"
+              @open-checkin="openCheckinModal"
+              @sync="handleSync"
+            />
+
+            <DashboardPlanProposalCard :key="dayKey" @changed="onPlanChanged" />
+
+            <div class="grid grid-cols-1 items-start gap-3 sm:gap-5 lg:grid-cols-3">
+              <DashboardNutritionFuelingCard
+                v-if="nutritionEnabled"
+                class="lg:col-span-2"
+                :nutrition="todayNutrition"
+                :nutrition-date="dayKey"
+                :active-feed="nutritionActiveFeed"
+                :loading-feed="loadingNutrition || isMissing('nutrition')"
+                :settings="nutritionSettings"
+                :weight="userStore.currentWeightKg || 75"
+                :loading="loadingNutrition || isMissing('nutrition')"
+                :load-failed="nutritionFailed"
+                @refresh="handleNutritionRefresh"
+                @stale-feed="fetchTodayNutrition"
+              />
+              <DashboardNextUpCard
+                :today="dayKey"
+                :class="{ 'lg:col-span-3': !nutritionEnabled }"
+                :workouts="upcomingWorkouts"
+                :events="dashboardEvents"
+                :loading="loadingUpcoming || isMissing('upcoming')"
+                :error="upcomingWorkoutsError"
+                @retry="fetchUpcomingWorkouts"
+              />
+            </div>
+
+            <!-- One notice at a time: missing details can wait for the setup. -->
+            <DashboardMissingDataBanner
+              v-if="!showCompactSetupCard && missingFields.length > 0"
+              :missing-fields="missingFields"
+            />
+
+            <DashboardThresholdPaceNotice />
+
+            <DashboardEmailsOffNotice />
+
+            <UCard
+              v-if="userStore.losesAccessAfterTrial"
+              :ui="{ root: 'rounded-xl', body: 'p-4 sm:px-5 sm:py-4' }"
+            >
+              <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                <div class="flex items-start gap-3">
+                  <UIcon
+                    name="i-ph-gift-bold"
+                    class="mt-0.5 size-5 shrink-0"
+                    :class="isTrialEndingSoon ? 'text-warning' : 'text-primary'"
+                  />
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <h3 class="text-sm font-semibold text-highlighted">
+                        {{ trialAccessTitle }}
+                      </h3>
+                      <UBadge
+                        :color="isTrialEndingSoon ? 'warning' : 'neutral'"
+                        variant="subtle"
+                        size="sm"
+                      >
+                        {{ t('trial_badge') }}
+                      </UBadge>
+                    </div>
+                    <p class="max-w-xl text-sm text-muted">
+                      {{
+                        isTrialEndingSoon
+                          ? t('trial_ending_soon_desc', { date: trialEndsAtLabel })
+                          : t('trial_unlock_improvement')
+                      }}
+                    </p>
+                  </div>
                 </div>
-                <div class="flex flex-col gap-3 sm:gap-5">
-                  <DashboardAthleteProfileCard
-                    :today-nutrition="todayNutrition"
-                    :today="dayKey"
-                    :events="dashboardEvents"
-                    :pmc-data="dashboardPmcData"
-                    :pmc-loading="loadingDashboardPmc"
-                    @open-wellness="openWellnessModal"
-                    @open-training-load="openTrainingLoadModal"
-                    @refresh-nutrition="fetchTodayNutrition"
-                  />
-                  <DashboardPerformanceScoresCard
-                    ref="performanceScoresCard"
-                    :pmc-data="dashboardPmcData"
-                    :pmc-loading="loadingDashboardPmc"
-                    @open-score-modal="openScoreModal"
-                    @open-training-load="openTrainingLoadModal"
-                  />
+                <div class="flex shrink-0 items-center gap-2">
+                  <UButton to="/settings/ai" color="neutral" variant="ghost" size="sm">
+                    {{ t('trial_view_usage') }}
+                  </UButton>
+                  <UButton
+                    to="/settings/billing"
+                    :color="isTrialEndingSoon ? 'primary' : 'neutral'"
+                    :variant="isTrialEndingSoon ? 'solid' : 'outline'"
+                    size="sm"
+                  >
+                    {{ t('trial_keep_access') }}
+                  </UButton>
                 </div>
               </div>
+            </UCard>
 
-              <DashboardShareFooterCard />
+            <DashboardDataSyncStatusCard v-if="integrationStore.syncingData" />
 
-              <!-- App Info Footer -->
-              <div class="flex justify-center pt-8 pb-12 sm:pb-4">
-                <UButton
-                  to="/settings/changelog"
-                  variant="link"
-                  color="neutral"
-                  size="xs"
-                  :padded="false"
-                  class="text-muted hover:text-toned transition-colors"
-                >
-                  {{ buildVersionDisplay }}
-                </UButton>
+            <UButton
+              v-if="!showMore"
+              color="neutral"
+              variant="outline"
+              size="lg"
+              block
+              trailing-icon="i-ph-caret-down-bold"
+              class="md:hidden"
+              @click="showMore = true"
+            >
+              {{ t('today_more') }}
+            </UButton>
+
+            <!-- The background to today's answer: on phones only on request. -->
+            <div
+              v-if="showSecondaryCards"
+              class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3"
+              :class="{ 'max-md:hidden': !showMore }"
+            >
+              <div class="flex flex-col gap-3 sm:gap-5 lg:col-span-2">
+                <DashboardRecentActivityCard :loading="isMissing('activity')" />
+                <LazyDashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
+              </div>
+              <div class="flex flex-col gap-3 sm:gap-5">
+                <DashboardAthleteProfileCard
+                  :today-nutrition="todayNutrition"
+                  :today="dayKey"
+                  :events="dashboardEvents"
+                  :pmc-data="dashboardPmcData"
+                  :pmc-loading="loadingDashboardPmc || isMissing('pmc')"
+                  @open-wellness="openWellnessModal"
+                  @open-training-load="openTrainingLoadModal"
+                  @refresh-nutrition="fetchTodayNutrition"
+                />
+                <DashboardPerformanceScoresCard
+                  ref="performanceScoresCard"
+                  :pmc-data="dashboardPmcData"
+                  :pmc-loading="loadingDashboardPmc || isMissing('pmc')"
+                  @open-score-modal="openScoreModal"
+                  @open-training-load="openTrainingLoadModal"
+                />
               </div>
             </div>
-          </template>
-        </ClientOnly>
+
+            <DashboardShareFooterCard />
+
+            <!-- App Info Footer -->
+            <div class="flex justify-center pt-8 pb-12 sm:pb-4">
+              <UButton
+                to="/settings/changelog"
+                variant="link"
+                color="neutral"
+                size="xs"
+                :padded="false"
+                class="text-muted hover:text-toned transition-colors"
+              >
+                {{ buildVersionDisplay }}
+              </UButton>
+            </div>
+          </div>
+        </template>
       </div>
     </template>
   </UDashboardPanel>
@@ -350,10 +338,16 @@
     dashboardRender,
     type DashboardRender
   } from '~/utils/dashboard-render'
-  import { fetchDashboardToday, scheduledWorkoutSummary } from '~/utils/dashboard-today'
+  import { fetchDashboardToday } from '~/utils/dashboard-today'
   import { useTranslate } from '@tolgee/vue'
   import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
-  import { useDebounceFn, useEventListener, useLocalStorage, useMediaQuery } from '@vueuse/core'
+  import {
+    useDebounceFn,
+    useEventListener,
+    useLocalStorage,
+    useMediaQuery,
+    useMounted
+  } from '@vueuse/core'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
@@ -407,35 +401,17 @@
   const recommendationStore = useRecommendationStore()
 
   const isFirstPage = useNuxtApp().isHydrating
+  const pageFetch = usePageFetch()
   const render = useState<DashboardRender | null>('dashboard-render', () => null)
   const { data: session } = useAuth()
   const athleteId = computed(() => actingAs.value || session.value?.user?.id)
-  if (import.meta.server) {
-    useResponseHeader('Cache-Control').value = 'private, no-store'
-    const profile = userStore.profile
-    const stamp = dashboardRender(session.value?.user?.id, profile?.id, profile?.timezone)
-    const data = await fetchDashboardToday(useRequestFetch(), connectLater.value)
-    if (data) {
-      render.value = stamp
-      onboardingStatus.value = data.status
-      recommendationStore.startDay(dayKey.value, athleteId.value)
-      recommendationStore.setTodayWorkouts(data.workouts)
-      recommendationStore.todayRecommendation = data.recommendation
-    }
-  }
-  const hasInitialToday = ref(
-    (import.meta.server || isFirstPage) &&
-      recommendationStore.workoutsLoaded &&
-      Boolean(onboardingStatus.value)
-  )
-  const scheduledWorkout = computed(() =>
-    hasInitialToday.value && activationComplete.value && !showFullSetupHub.value
-      ? scheduledWorkoutSummary(
-          recommendationStore.todayWorkouts,
-          recommendationStore.todayRecommendation
-        )
-      : null
-  )
+  /** Today is known: from the server for the first page, or from an earlier visit. */
+  const hasInitialToday = ref(false)
+  /** What the server already loaded for this page. */
+  const delivered = usePageState<string[]>('today:delivered', () => [])
+  const isServersDrawing = ref(import.meta.server || Boolean(isFirstPage))
+  /** The server had no answer for this card. It is loading until the browser has asked again. */
+  const isMissing = (card: string) => isServersDrawing.value && !delivered.value.includes(card)
 
   const activityStore = useActivityStore()
   const checkinStore = useCheckinStore()
@@ -610,12 +586,17 @@
 
   const showWelcome = useLocalStorage('dashboard-welcome-banner', true)
 
-  const upcomingWorkouts = ref<any[]>([])
+  const upcomingWorkouts = usePageState<any[]>('today:upcoming', () => [])
   const upcomingWorkoutsError = ref<string | null>(null)
   const loadingUpcoming = ref(false)
   const showMore = ref(false)
   const isDesktopMd = useMediaQuery('(min-width: 768px)')
-  const showSecondaryCards = computed(() => isDesktopMd.value || showMore.value)
+  // The server can't measure the screen. It leaves the background cards to phones that ask for them.
+  const isPhone = useIsPhoneHint()
+  const isMounted = useMounted()
+  const showSecondaryCards = computed(
+    () => (isMounted.value ? isDesktopMd.value : !isPhone.value) || showMore.value
+  )
   const isLoading = ref(true)
   const canUseDashboardActions = computed(
     () =>
@@ -624,13 +605,13 @@
       onboardingStatus.value?.hasUsableData ||
       false
   )
-  const todayNutrition = ref<any>(null)
-  const nutritionActiveFeed = ref<any>(null)
-  const nutritionSettings = ref<any>(null)
+  const todayNutrition = usePageState<any>('today:nutrition', () => null)
+  const nutritionActiveFeed = usePageState<any>('today:feed', () => null)
+  const nutritionSettings = usePageState<any>('today:nutrition-settings', () => null)
   const loadingNutrition = ref(false)
   const nutritionFailed = ref(false)
-  const dashboardEvents = ref<any[] | null>(null)
-  const dashboardPmcData = ref<any>(null)
+  const dashboardEvents = usePageState<any[] | null>('today:events', () => null)
+  const dashboardPmcData = usePageState<any>('today:pmc', () => null)
   const loadingDashboardPmc = ref(false)
   const hasLoadedDashboardWidgets = ref(false)
 
@@ -642,10 +623,11 @@
   async function fetchDashboardEvents() {
     const request = ++eventsRequest
     try {
-      const events = await ($fetch as any)('/api/events')
+      const events = await pageFetch('/api/events')
       if (request === eventsRequest) dashboardEvents.value = Array.isArray(events) ? events : []
     } catch (error) {
       if (request !== eventsRequest) return
+      if (import.meta.server) throw error
       console.error('Failed to fetch dashboard events:', error)
       dashboardEvents.value ??= []
     }
@@ -664,16 +646,29 @@
     const date = dayKey.value
     loadingDashboardPmc.value = !dashboardPmcData.value
     try {
-      const data = await ($fetch as any)('/api/performance/pmc', {
+      const data = await pageFetch('/api/performance/pmc', {
         query: { days: 8, displayMode: trainingLoadDisplayMode.value }
       })
       if (request === pmcRequest && isCurrentDay(date)) dashboardPmcData.value = data
     } catch (error) {
       if (request !== pmcRequest || !isCurrentDay(date)) return
+      if (import.meta.server) throw error
       console.error('Failed to fetch dashboard PMC:', error)
       dashboardPmcData.value = null
     } finally {
       if (request === pmcRequest) loadingDashboardPmc.value = false
+    }
+  }
+
+  /** The cards of the page, apart from those that load their own data. */
+  const cardLoads: Record<string, () => Promise<unknown>> = {
+    activity: () => activityStore.fetchRecentActivity(),
+    upcoming: fetchUpcomingWorkouts,
+    events: fetchDashboardEvents,
+    pmc: fetchDashboardPmc,
+    checkin: () => checkinStore.fetchToday(),
+    nutrition: async () => {
+      if (nutritionEnabled.value) await fetchTodayNutrition()
     }
   }
 
@@ -683,17 +678,16 @@
     }
 
     hasLoadedDashboardWidgets.value = true
-    await Promise.all([
+    const fresh = reuseToday ? delivered.value : []
+    const work = Promise.all([
       !reuseToday &&
         recommendationStore.fetchTodayRecommendation({ background: hasInitialToday.value }),
       !reuseToday && recommendationStore.fetchTodayWorkout(),
-      activityStore.fetchRecentActivity(),
-      fetchUpcomingWorkouts(),
-      fetchDashboardEvents(),
-      fetchDashboardPmc(),
-      checkinStore.fetchToday(),
-      nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
+      ...Object.entries(cardLoads).map(([name, load]) => !fresh.includes(name) && load())
     ])
+    // From here on each card's own load says so
+    isServersDrawing.value = false
+    await work
   }
 
   watch([localDay, athleteId], () => {
@@ -731,12 +725,12 @@
     loadingNutrition.value = true
     try {
       const [nData, sData, feedData] = await Promise.all([
-        ($fetch as any)(`/api/nutrition/${date}`),
-        ($fetch as any)('/api/profile/nutrition').catch((error: unknown) => {
+        pageFetch(`/api/nutrition/${date}`),
+        pageFetch('/api/profile/nutrition').catch((error: unknown) => {
           console.error('Failed to fetch nutrition settings:', error)
           return null
         }),
-        ($fetch as any)('/api/nutrition/active-feed').catch(() => null)
+        pageFetch('/api/nutrition/active-feed').catch(() => null)
       ])
       if (!isCurrent()) return
       todayNutrition.value = nData
@@ -745,12 +739,16 @@
       nutritionFailed.value = false
     } catch (error: any) {
       if (!isCurrent()) return
-      nutritionFailed.value = error?.statusCode !== 404
+      const isMissing = error?.statusCode === 404
+      if (import.meta.server && !isMissing) throw error
+      nutritionFailed.value = !isMissing
       if (nutritionFailed.value) {
         console.error('Failed to fetch today nutrition:', error)
       }
+    } finally {
+      // Yesterday's late answer leaves the card loading: the new day is on its way
+      if (isCurrent()) loadingNutrition.value = false
     }
-    loadingNutrition.value = false
   }
 
   function handleNutritionRefresh() {
@@ -770,7 +768,7 @@
     loadingUpcoming.value = true
     upcomingWorkoutsError.value = null
     try {
-      const { workouts } = (await ($fetch as any)('/api/workouts/planned/upcoming')) as {
+      const { workouts } = (await pageFetch('/api/workouts/planned/upcoming')) as {
         workouts: any[]
       }
       if (request === upcomingRequest && workouts) {
@@ -778,12 +776,39 @@
       }
     } catch (error: any) {
       if (request !== upcomingRequest) return
+      if (import.meta.server) throw error
       console.error('Failed to fetch upcoming workouts:', error)
       upcomingWorkoutsError.value =
         error?.statusMessage || error?.message || t.value('upcoming_workouts_error')
     } finally {
       if (request === upcomingRequest) loadingUpcoming.value = false
     }
+  }
+
+  /** The first drawing on the server already has everything, so the page doesn't fill up later. */
+  async function loadOnServer() {
+    const profile = userStore.profile
+    const stamp = dashboardRender(session.value?.user?.id, profile?.id, profile?.timezone)
+    delivered.value = []
+    const reads = useServerReads()
+    const [data] = await Promise.all([
+      fetchDashboardToday(useRequestFetch(), connectLater.value),
+      integrationStore.fetchStatus(),
+      ...Object.entries(cardLoads).map(async ([name, load]) => {
+        try {
+          if (await reads.isComplete(load)) delivered.value.push(name)
+        } catch {
+          // The browser loads it again
+        }
+      }),
+      useTodayCards(dayKey.value)
+    ])
+    if (!data) return
+    render.value = stamp
+    onboardingStatus.value = data.status
+    recommendationStore.startDay(dayKey.value, athleteId.value)
+    recommendationStore.setTodayWorkouts(data.workouts)
+    recommendationStore.todayRecommendation = data.recommendation
   }
 
   async function handleConnectLater() {
@@ -837,46 +862,76 @@
     })
   }
 
+  function forgetToday() {
+    hasInitialToday.value = false
+    checkinStore.currentCheckin = null
+    clearPageState()
+  }
+
+  const CARDS_GRACE_MS = 450
+
   // Initial data fetch
-  onMounted(async () => {
+  async function openToday() {
     try {
       // The store outlives the page: it may still hold the day of an earlier visit.
-      if (recommendationStore.startDay(dayKey.value, athleteId.value)) {
-        hasInitialToday.value = false
-        checkinStore.currentCheckin = null
-      }
-      // Hydrate the original placeholder exactly, then validate it before showing the live cards.
+      if (recommendationStore.startDay(dayKey.value, athleteId.value)) forgetToday()
+      // The first drawing equals the server's. Whether it is still true is checked right after.
       const account = session.value?.user
       const current = dashboardRender(
         account?.id,
         actingAs.value || account?.id,
         actingAs.value ? athleteZone.value : account?.timezone
       )
-      const reuseToday = hasInitialToday.value && canReuseDashboard(render.value, current)
+      const reuseToday =
+        isFirstPage && hasInitialToday.value && canReuseDashboard(render.value, current)
       if (isFirstPage && !matchesDashboard(render.value, current)) {
-        hasInitialToday.value = false
+        forgetToday()
         onboardingStatus.value = null
         recommendationStore.todayWorkouts = []
         recommendationStore.todayRecommendation = null
         recommendationStore.workoutsLoaded = false
       }
-      useSetupProgress({ onImported: handleIngestTaskComplete })
+      isLoading.value = !hasInitialToday.value
       const skipFreshSsrRefresh =
         reuseToday && userStore.profileHydratedFromSsr && Boolean(userStore.profile)
       if (skipFreshSsrRefresh) {
         userStore.profileHydratedFromSsr = false
       }
-      await Promise.all([
-        integrationStore.fetchStatus(),
+      const accountLoads = Promise.all([
+        !(reuseToday && integrationStore.integrationStatus) && integrationStore.fetchStatus(),
         // A profile cached before this visit misses what was added or deleted since,
         // but a profile just hydrated by SSR for this visit does not need a second fetch.
         userStore.fetchProfile(Boolean(userStore.profile) && !skipFreshSsrRefresh),
         !reuseToday && refreshOnboardingStatus()
       ])
-      void loadDashboardWidgets(reuseToday && hasInitialToday.value)
+      if (hasInitialToday.value) {
+        await Promise.all([accountLoads, loadDashboardWidgets(reuseToday)])
+        if (isFirstPage && !reuseToday) await refreshCards()
+      } else {
+        await accountLoads
+        // The cards appear together; one slow card doesn't hold up the others
+        await withinGrace(loadDashboardWidgets(), CARDS_GRACE_MS)
+      }
     } finally {
       isLoading.value = false
+      isServersDrawing.value = false
     }
+  }
+
+  if (import.meta.server) {
+    await loadOnServer()
+  }
+  hasInitialToday.value =
+    recommendationStore.workoutsLoaded &&
+    !recommendationStore.workoutsFailed &&
+    recommendationStore.todayDay === dayKey.value &&
+    recommendationStore.todayAthlete === (athleteId.value ?? null) &&
+    Boolean(onboardingStatus.value)
+  isLoading.value = !hasInitialToday.value
+
+  onMounted(() => {
+    useSetupProgress({ onImported: handleIngestTaskComplete })
+    if (isFirstPage) void openToday()
   })
 
   watch(trainingLoadDisplayMode, () => {
@@ -1031,6 +1086,12 @@
 
     return [items]
   })
+
+  if (import.meta.client && !isFirstPage) {
+    const opened = openToday()
+    const cards = useTodayCards(dayKey.value)
+    if (!hasInitialToday.value) await withinGrace(Promise.all([opened, cards]))
+  }
 
   useHead({
     title: computed(() => t.value('dashboard_title')),

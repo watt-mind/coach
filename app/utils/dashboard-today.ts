@@ -1,7 +1,7 @@
 import type { OnboardingStatus } from '#shared/onboarding-status'
-import { formatStressScore } from '#shared/training-load'
-import { formatCompactDuration } from './duration'
-import { todayAnswer } from './today-answer'
+
+/** A complete page a moment later is better than one that fills up in front of the athlete. */
+const DEADLINE_MS = 1000
 
 /** Commit the three reads together. Nitro's internal fetch can finish after an abort. */
 export async function fetchDashboardToday(
@@ -13,7 +13,7 @@ export async function fetchDashboardToday(
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const deadline = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), 300)
+      timer = setTimeout(() => resolve(null), DEADLINE_MS)
     })
     const result = await Promise.race([
       deadline,
@@ -37,17 +37,4 @@ export async function fetchDashboardToday(
     clearTimeout(timer)
     controller.abort()
   }
-}
-
-export function scheduledWorkoutSummary(workouts: any[], recommendation: unknown) {
-  const { open, clearToTrain } = todayAnswer(workouts, recommendation)
-  const [next] = open
-  if (!clearToTrain || !next?.title) return null
-  const details = [
-    next.durationSec && formatCompactDuration(Math.round(next.durationSec / 60) * 60),
-    next.tss && formatStressScore(next)
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  return { title: next.title as string, details }
 }

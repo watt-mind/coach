@@ -36,9 +36,7 @@
                   }
                 "
               />
-              <ClientOnly>
-                <DashboardTriggerMonitorButton />
-              </ClientOnly>
+              <DashboardTriggerMonitorButton />
             </div>
           </template>
         </UDashboardNavbar>
@@ -156,7 +154,7 @@
                   </div>
                 </UCard>
 
-                <RacePlanCard :event="event" @edit="openEditModal" />
+                <RacePlanCard :key="event.id" :event="event" @edit="openEditModal" />
               </div>
 
               <!-- Sidebar (1/3) -->
@@ -327,8 +325,9 @@
     return typeof value === 'string' ? value : null
   })
 
-  const event = ref<any>(null)
-  const loading = ref(true)
+  const event = usePageState<any>(`event:${route.params.id}:event`, () => null)
+  const loading = usePageLoading(`event:${route.params.id}`)
+  const fetchPage = usePageFetch()
   const error = ref<string | null>(null)
   const isEventFormOpen = ref(false)
   const isDeleteModalOpen = ref(false)
@@ -363,8 +362,9 @@
     error.value = null
     try {
       const id = route.params.id
-      event.value = await $fetch<any, string & {}>(`/api/events/${id}`)
+      event.value = await fetchPage(`/api/events/${id}`)
     } catch (e: any) {
+      if (import.meta.server) throw e
       error.value = errorText(e) || t.value('page_detail_load_failed')
       console.error('Error fetching event:', e)
     } finally {
@@ -444,9 +444,7 @@
     }
   }
 
-  onMounted(() => {
-    fetchEvent()
-  })
+  await usePageLoad(`event:${route.params.id}`, fetchEvent)
 
   watch(
     () => route.params.id,

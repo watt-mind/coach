@@ -247,8 +247,10 @@
   const { today } = useLocalDay()
   const { units, distanceUnit } = useDistanceUnits()
 
-  const plan = ref<RacePlan | null>(null)
-  const isLoading = ref(true)
+  const stateKey = `race-plan:${props.event.id}`
+  const plan = usePageState<RacePlan | null>(stateKey, () => null)
+  const isLoading = usePageLoading(stateKey)
+  const fetchPage = usePageFetch()
   const failed = ref(false)
 
   const prediction = computed(() => plan.value?.prediction)
@@ -322,11 +324,10 @@
     isLoading.value = true
     failed.value = false
     try {
-      const response = await $fetch<{ plan: RacePlan | null }>(
-        `/api/events/${props.event.id}/race-plan`
-      )
+      const response = await fetchPage(`/api/events/${props.event.id}/race-plan`)
       if (request === latestRequest) plan.value = response.plan
     } catch (error) {
+      if (import.meta.server) throw error
       if (request !== latestRequest) return
       console.error('Failed to load the race plan:', error)
       failed.value = true
@@ -335,6 +336,6 @@
     }
   }
 
-  onMounted(load)
   watch([() => props.event.id, () => props.event.updatedAt, today], load)
+  await usePageLoad(stateKey, load)
 </script>

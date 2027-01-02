@@ -1,8 +1,6 @@
 <template>
   <UiFold :title="title" :summary="summary" :section-id="sectionId">
-    <div v-if="loading" class="flex justify-center py-12">
-      <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-muted" />
-    </div>
+    <USkeleton v-if="loading" class="h-96 w-full" />
     <div v-else class="space-y-6">
       <PerformanceScoreRows :rows="rows" @select="$emit('select', $event)" />
       <div class="grid grid-cols-1 gap-6 border-t border-default pt-4 lg:grid-cols-3">

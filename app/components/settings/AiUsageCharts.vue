@@ -102,7 +102,7 @@
               <div class="flex items-center gap-2 flex-1">
                 <div
                   class="w-3 h-3 rounded-full flex-shrink-0"
-                  :style="{ backgroundColor: getColor(index) }"
+                  :style="{ backgroundColor: getColor(Number(index)) }"
                 />
                 <div class="flex-1 min-w-0">
                   <div class="text-sm truncate">{{ operationName(item.operation) }}</div>
@@ -167,43 +167,20 @@
     tooltip.visible = false
   }
 
-  const {
-    data,
-    error: opError,
-    status: opStatus,
-    refresh: refreshOps
-  } = useFetch('/api/analytics/llm-usage', {
-    query: {
-      days: 30,
-      groupBy: 'operation'
-    },
-    lazy: true,
-    server: false
-  })
+  const fetchPage = usePageFetch()
+  const usage = (days: number, groupBy: string) =>
+    usePageData<any>(`ai-usage:${groupBy}`, () =>
+      fetchPage('/api/analytics/llm-usage', { query: { days, groupBy } })
+    )
+  const [
+    { data, error: opError, pending: opPending, refresh: refreshOps },
+    { data: dailyDataRaw, error: dailyError, pending: dailyPending, refresh: refreshDaily }
+  ] = await Promise.all([usage(30, 'operation'), usage(7, 'date')])
 
-  // Also fetch daily data
-  const {
-    data: dailyDataRaw,
-    error: dailyError,
-    status: dailyStatus,
-    refresh: refreshDaily
-  } = useFetch('/api/analytics/llm-usage', {
-    query: {
-      days: 7,
-      groupBy: 'date'
-    },
-    lazy: true,
-    server: false
-  })
-
-  const loading = computed(
-    () =>
-      opStatus.value === 'pending' ||
-      dailyStatus.value === 'pending' ||
-      (opStatus.value === 'idle' && !opError.value) ||
-      (dailyStatus.value === 'idle' && !dailyError.value)
+  const loading = computed(() => opPending.value || dailyPending.value)
+  const loadError = computed(
+    () => (opError.value && !data.value) || (dailyError.value && !dailyDataRaw.value)
   )
-  const loadError = computed(() => opError.value || dailyError.value)
 
   async function retryLoad() {
     await Promise.all([refreshOps(), refreshDaily()])
@@ -250,7 +227,7 @@
     const segments: any[] = []
     let currentAngle = -90 // Start at top
 
-    operationData.value.forEach((item, index) => {
+    operationData.value.forEach((item: any, index: number) => {
       const percentage = item.percentage / 100
       const angle = percentage * 360
       const endAngle = currentAngle + angle

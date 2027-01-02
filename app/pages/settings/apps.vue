@@ -52,7 +52,29 @@
         })
       "
     />
+    <div v-if="pendingIntegrations" class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
+      <USkeleton v-for="i in 12" :key="i" class="h-20 w-full rounded-lg" />
+    </div>
+    <!-- Without an answer nobody knows what is connected. -->
+    <UAlert
+      v-else-if="!integrationStatus"
+      :title="$t({ key: 'error_page_failed_title', ns: 'common' })"
+      icon="i-ph-warning-bold"
+      color="error"
+      variant="soft"
+      :actions="[
+        {
+          label: $t({ key: 'retry', ns: 'common' }),
+          color: 'neutral',
+          variant: 'outline',
+          onClick: () => {
+            void refreshIntegrations()
+          }
+        }
+      ]"
+    />
     <SettingsConnectedApps
+      v-else
       :intervals-connected="intervalsConnected"
       :intervals-ingest-workouts="intervalsIngestWorkouts"
       :whoop-connected="whoopConnected"
@@ -337,15 +359,12 @@
     }))
   )
 
-  // Integration status
-  const { data: integrationStatus, refresh: refreshIntegrations } = useAsyncData<any>(
-    'integrations-status',
-    () => ($fetch as any)('/api/integrations/status'),
-    {
-      lazy: true,
-      server: false
-    }
-  ) as any
+  const fetchPage = usePageFetch()
+  const {
+    data: integrationStatus,
+    pending: pendingIntegrations,
+    refresh: refreshIntegrations
+  } = await usePageData<any>('settings-integrations', () => fetchPage('/api/integrations/status'))
 
   const integrations = computed(() => integrationStatus.value?.integrations)
 
@@ -454,16 +473,8 @@
     { data: publicApps, pending: pendingPublicApps },
     { data: consents, pending: pendingConsents, refresh: refreshConsents }
   ] = (await Promise.all([
-    useAsyncData<any[] | null>('public-apps', () => ($fetch as any)('/api/oauth/public-apps'), {
-      lazy: true,
-      server: false,
-      default: () => null
-    }),
-    useAsyncData<any[] | null>('oauth-consents', () => ($fetch as any)('/api/oauth/consents'), {
-      lazy: true,
-      server: false,
-      default: () => null
-    })
+    usePageData<any[]>('public-apps', () => fetchPage('/api/oauth/public-apps')),
+    usePageData<any[]>('oauth-consents', () => fetchPage('/api/oauth/consents'))
   ])) as any
 
   const isRevokeModalOpen = ref(false)
@@ -547,13 +558,7 @@
     ]
   })
 
-  const pendingApplications = computed(
-    () =>
-      publicApps.value === null ||
-      consents.value === null ||
-      pendingPublicApps.value ||
-      pendingConsents.value
-  )
+  const pendingApplications = computed(() => pendingPublicApps.value || pendingConsents.value)
 
   function confirmRevoke(consent: any) {
     selectedConsent.value = consent

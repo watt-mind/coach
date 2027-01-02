@@ -56,15 +56,14 @@
   const { t } = useTranslate('performance')
   const { enumLabel, activityTypeLabel } = useEnumLabel()
 
-  const { data, pending, error, refresh } = (useFetch as any)('/api/scores/efficiency-trends', {
-    server: false,
-    lazy: true,
-    query: computed(() => ({
-      days: props.period,
-      sport: props.sport,
-      tags: joinTagQuery(props.tags)
-    }))
-  }) as { data: Ref<any>; pending: Ref<boolean>; error: Ref<unknown>; refresh: () => Promise<void> }
+  const fetchPage = usePageFetch()
+  const { data, pending, error, refresh } = usePageData<any>(
+    () => `efficiency-trends:${props.period}:${props.sport}:${joinTagQuery(props.tags)}`,
+    () =>
+      fetchPage('/api/scores/efficiency-trends', {
+        query: { days: props.period, sport: props.sport, tags: joinTagQuery(props.tags) }
+      })
+  )
 
   const trends = computed<any[]>(() => data.value?.trends ?? [])
 

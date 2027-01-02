@@ -31,9 +31,10 @@ export const useCheckinStore = defineStore('checkin', () => {
     error.value = null
     try {
       loading.value = true
-      const data = await ($fetch as any)('/api/checkin/today')
+      const data = await usePageFetch()('/api/checkin/today')
       if (request === todayRequest) currentCheckin.value = data
     } catch (e: any) {
+      if (import.meta.server) throw e
       if (request === todayRequest) error.value = e.message
     } finally {
       if (request === todayRequest) loading.value = false

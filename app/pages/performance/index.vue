@@ -7,9 +7,7 @@
         </template>
         <template #right>
           <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
+            <DashboardTriggerMonitorButton />
             <UDropdownMenu :items="menuItems" :content="{ align: 'end' }">
               <UButton
                 icon="i-ph-dots-three-bold"
@@ -402,38 +400,26 @@
   const tags = computed(() => scopeToTags(scope.value))
 
   // These requests are independent; start them together instead of creating a waterfall.
-  // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
-  const requestFetch = useRequestFetch() as any
+  const fetchPage = usePageFetch()
   const [sportsResult, workoutTagsResult, profileResult, workoutResult, nutritionResult] =
     await Promise.all([
-      useAsyncData<string[]>('workouts-sports', () => requestFetch('/api/workouts/sports')),
-      useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
-        requestFetch('/api/workouts/tags')
+      usePageData<string[]>('workouts-sports', () => fetchPage('/api/workouts/sports')),
+      usePageData<Array<{ value: string; count: number }>>('workouts-tags', () =>
+        fetchPage('/api/workouts/tags')
       ),
-      useAsyncData<AthleteProfile>('athlete-profile', () =>
-        requestFetch('/api/scores/athlete-profile')
+      usePageData<AthleteProfile>('athlete-profile', () =>
+        fetchPage('/api/scores/athlete-profile')
       ),
-      useAsyncData(
-        'workout-trends',
+      usePageData<any>(
+        () => `workout-trends:${period.value}:${scope.value}`,
         () =>
-          requestFetch('/api/scores/workout-trends', {
-            query: {
-              days: period.value,
-              sport: sport.value,
-              tags: joinTagQuery(tags.value)
-            }
-          }),
-        { watch: [period, scope] }
+          fetchPage('/api/scores/workout-trends', {
+            query: { days: period.value, sport: sport.value, tags: joinTagQuery(tags.value) }
+          })
       ),
-      useAsyncData(
-        'nutrition-trends',
-        () =>
-          requestFetch('/api/scores/nutrition-trends', {
-            query: {
-              days: period.value
-            }
-          }),
-        { watch: [period] }
+      usePageData<any>(
+        () => `nutrition-trends:${period.value}`,
+        () => fetchPage('/api/scores/nutrition-trends', { query: { days: period.value } })
       )
     ])
 

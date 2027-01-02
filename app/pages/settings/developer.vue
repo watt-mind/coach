@@ -289,8 +289,9 @@
     }))
   )
 
-  const loading = ref(true)
-  const apiKeys = ref<any[]>([])
+  const loading = usePageLoading('api-keys')
+  const fetchPage = usePageFetch()
+  const apiKeys = usePageState<any[]>('api-keys:apiKeys', () => [])
   const isCreateModalOpen = ref(false)
   const isDeleteModalOpen = ref(false)
   const isKeyVisible = ref(false)
@@ -303,8 +304,9 @@
   async function fetchKeys() {
     loading.value = true
     try {
-      apiKeys.value = await ($fetch as any)('/api/settings/api-keys')
+      apiKeys.value = await fetchPage('/api/settings/api-keys')
     } catch (error) {
+      if (import.meta.server) throw error
       console.error('Failed to fetch keys:', error)
       toast.add({
         title: t.value('dev_toast_error_title'),
@@ -392,7 +394,5 @@
     isKeyVisible.value = false
   }
 
-  onMounted(() => {
-    if (!coachingStore.isCoachingMode) fetchKeys()
-  })
+  if (!coachingStore.isCoachingMode) await usePageLoad('api-keys', fetchKeys)
 </script>

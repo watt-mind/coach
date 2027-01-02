@@ -71,18 +71,40 @@
     />
 
     <!-- Settings first, then what was used of them. -->
+    <UAlert
+      v-if="!aiSettings && !pendingSettings"
+      :title="$t({ key: 'error_page_failed_title', ns: 'common' })"
+      icon="i-ph-warning-bold"
+      color="error"
+      variant="soft"
+      :actions="[
+        {
+          label: $t({ key: 'retry', ns: 'common' }),
+          color: 'neutral',
+          variant: 'outline',
+          onClick: () => {
+            void refreshSettings()
+          }
+        }
+      ]"
+    />
+    <div v-else-if="!aiSettings" class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <USkeleton v-for="i in 2" :key="i" class="h-96 w-full rounded-xl" />
+    </div>
     <!-- One save at a time, and nothing changes under it: each sends what differs from what is stored. -->
-    <fieldset :disabled="savingSettings" class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+    <fieldset
+      v-else
+      :disabled="savingSettings"
+      class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2"
+    >
       <div class="flex min-w-0 flex-col gap-6">
         <SettingsAiCoachSettings
-          v-if="aiSettings"
           :settings="aiSettings as any"
           :force-unlocked="hasSuccessBypass"
           :saving="savingSettings"
           @save="saveAiSettings"
         />
         <SettingsAiIdentitySettings
-          v-if="aiSettings"
           :settings="aiSettings"
           :saving="savingSettings"
           @save="saveAiSettings"
@@ -90,7 +112,6 @@
       </div>
 
       <SettingsAiAutomationSettings
-        v-if="aiSettings"
         :settings="aiSettings as any"
         :force-unlocked="hasSuccessBypass"
         :saving="savingSettings"
@@ -98,11 +119,9 @@
       />
     </fieldset>
 
-    <ClientOnly>
-      <SettingsAiQuotas />
-      <SettingsAiUsageCharts />
-      <SettingsAiUsageHistory />
-    </ClientOnly>
+    <SettingsAiQuotas />
+    <SettingsAiUsageCharts />
+    <SettingsAiUsageHistory />
   </div>
 </template>
 
@@ -139,14 +158,17 @@
   const hasSuccessBypass = computed(() => route.query.success === 'true')
   const { updateCachedVoiceSettings } = useChatVoiceSettings()
 
-  // Fetch AI settings
-  const { data: aiSettings, refresh: refreshSettings } = await useFetch('/api/settings/ai', {
-    lazy: true,
-    server: false
-  })
+  const fetchPage = usePageFetch()
+  const {
+    data: aiSettings,
+    pending: pendingSettings,
+    refresh: refreshSettings
+  } = await usePageData<any>('settings-ai', () => fetchPage('/api/settings/ai'))
 
   // The mobile app asks for this permission and lets the athlete withdraw it.
-  const { data: aiConsent } = await useFetch('/api/user/ai-consent', { lazy: true, server: false })
+  const { data: aiConsent } = await usePageData<any>('ai-consent', () =>
+    fetchPage('/api/user/ai-consent')
+  )
   const allowingAi = ref(false)
 
   async function allowAi() {

@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="isVisible && missingFields.length > 0"
+    v-if="!isClosed && missingFields.length > 0"
     class="border border-default bg-default px-4 py-3 rounded-xl sm:pl-5"
   >
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -30,11 +30,7 @@
           variant="ghost"
           size="sm"
           icon="i-ph-x-bold"
-          @click="
-            () => {
-              void dismiss()
-            }
-          "
+          @click="dismiss"
         />
       </div>
     </div>
@@ -52,14 +48,8 @@
     missingFields: string[]
   }>()
 
-  const isVisible = ref(true)
-  const storageKey = 'profile-banner-dismissed'
-
-  onMounted(() => {
-    const dismissed = localStorage.getItem(storageKey)
-    if (dismissed) {
-      isVisible.value = false
-    }
+  const { isClosed, close: dismiss } = useClosedNotice('missing-profile', {
+    wasClosedBefore: () => Boolean(localStorage.getItem('profile-banner-dismissed'))
   })
 
   // The server sends these names in English.
@@ -91,9 +81,4 @@
     const others = translatedFields.slice(0, -1).join(', ')
     return `${others} & ${last}`
   })
-
-  function dismiss() {
-    isVisible.value = false
-    localStorage.setItem(storageKey, 'true')
-  }
 </script>

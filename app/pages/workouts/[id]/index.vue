@@ -12,9 +12,7 @@
         <template #right>
           <div class="flex items-center gap-2">
             <div class="hidden sm:block">
-              <ClientOnly>
-                <DashboardTriggerMonitorButton />
-              </ClientOnly>
+              <DashboardTriggerMonitorButton />
             </div>
             <UButton
               icon="i-ph-sliders-horizontal-bold"
@@ -1971,7 +1969,9 @@
       }
       workout.value = result
       loadedRouteId = id
-      void fetchIntervalAnalysis(request)
+      const analysis = fetchIntervalAnalysis(request)
+      // Both at once when it answers soon, so the sections don't change under the reader
+      if (!isRefresh) await withinGrace(analysis)
     } catch (e: any) {
       if (!isCurrent()) return
       console.error('Error fetching workout:', e)
@@ -2956,7 +2956,6 @@
   // Load data on mount
   onMounted(() => {
     trackWorkoutViewDetail('completed')
-    fetchWorkout()
 
     if (route.query.share === 'true') {
       isShareModalOpen.value = true
@@ -2978,4 +2977,6 @@
   useHead(() => ({
     title: workout.value?.title || t.value('details_title')
   }))
+
+  await useBrowserLoad(fetchWorkout)
 </script>

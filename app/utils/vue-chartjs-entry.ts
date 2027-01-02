@@ -69,6 +69,10 @@ export function ensureChartJsInitialized() {
 
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       defaults.animation = false
+    } else if (defaults.animation) {
+      // Charts appear finished with the page. Growing lines and bars look like a page that is
+      // still loading. Hover effects keep their own duration.
+      defaults.animation.duration = 0
     }
 
     defaults.font.family = "'Inter Variable', system-ui, sans-serif"

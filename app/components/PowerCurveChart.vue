@@ -1,14 +1,6 @@
 <template>
   <div class="h-full w-full relative">
-    <div v-if="loading" class="flex h-52 flex-col items-center justify-center sm:h-[300px]">
-      <div class="relative w-12 h-12 mb-6">
-        <div class="absolute inset-0 rounded-full border-2 border-primary/25 animate-ping" />
-        <div class="absolute inset-0 rounded-full border-t-2 border-primary animate-spin" />
-      </div>
-      <p class="text-xs font-medium text-muted animate-pulse">
-        {{ t('chart_auditing_power') }}
-      </p>
-    </div>
+    <USkeleton v-if="loading" class="h-80 w-full" :class="!workoutId && 'sm:h-[26rem]'" />
 
     <div v-else-if="hasFailed" class="flex h-24 flex-col items-center justify-center gap-3">
       <p class="text-sm text-muted text-center">{{ t('chart_load_failed') }}</p>
@@ -123,9 +115,6 @@
   }>()
 
   const theme = useTheme()
-  const loading = ref(true)
-  const hasFailed = ref(false)
-  const powerData = ref<any>(null)
 
   const chartSettings = computed(() => ({
     smooth: true,
@@ -146,61 +135,27 @@
     return `${Math.floor(seconds / 3600)}h`
   }
 
-  // Only the answer for the latest selection may be shown
-  let latestRequest = 0
-
-  // Fetch power curve data
-  async function fetchPowerCurve() {
-    const request = ++latestRequest
-    loading.value = true
-    hasFailed.value = false
-
-    try {
-      let endpoint = ''
-      let query = {}
-
-      if (props.publicToken) {
-        endpoint = `/api/share/workouts/${props.publicToken}/power-curve`
-      } else if (props.workoutId) {
-        endpoint = `/api/workouts/${props.workoutId}/power-curve`
-      } else {
-        // Performance Page Mode
-        endpoint = `/api/workouts/power-curve`
-        query = {
-          days: props.days || 90,
-          sport: props.sport,
-          tags: joinTagQuery(props.tags)
-        }
-      }
-
-      const data = await $fetch<any, string & {}>(endpoint, { query })
-      if (!isChartActive.value || request !== latestRequest) return
-      powerData.value = data
-    } catch (e: any) {
-      console.error('Error fetching power curve:', e)
-      if (isChartActive.value && request === latestRequest) {
-        powerData.value = null
-        hasFailed.value = true
-      }
-    } finally {
-      if (isChartActive.value && request === latestRequest) {
-        loading.value = false
-      }
+  const fetchPage = usePageFetch()
+  const source = computed(() => {
+    if (props.publicToken) return { url: `/api/share/workouts/${props.publicToken}/power-curve` }
+    if (props.workoutId) return { url: `/api/workouts/${props.workoutId}/power-curve` }
+    // The performance page: all workouts of a period
+    return {
+      url: '/api/workouts/power-curve',
+      query: { days: props.days || 90, sport: props.sport, tags: joinTagQuery(props.tags) }
     }
-  }
-
+  })
   // The streams of a workout can be replaced under the same ID
-  watch(() => props.recordingVersion, fetchPowerCurve)
-
-  // Watch for prop changes to refetch
-  watch(
-    () => [props.days, props.sport, props.tags?.join(',')],
-    () => {
-      if (!props.workoutId) {
-        fetchPowerCurve()
-      }
-    }
+  const {
+    data: powerData,
+    pending: loading,
+    error,
+    refresh: fetchPowerCurve
+  } = usePageData<any>(
+    () => `power-curve:${JSON.stringify(source.value)}:${props.recordingVersion ?? ''}`,
+    () => fetchPage(source.value.url, { query: source.value.query })
   )
+  const hasFailed = computed(() => Boolean(error.value) && !powerData.value)
 
   const hasPowerData = computed(() =>
     chartData.value.datasets.some((set: any) => set.data.some((value: any) => value))
@@ -438,10 +393,6 @@
   }))
 
   // Load data on mount
-  onMounted(() => {
-    fetchPowerCurve()
-  })
-
   onBeforeUnmount(() => {
     isChartActive.value = false
   })

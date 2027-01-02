@@ -12,36 +12,40 @@
       />
     </div>
 
-    <USkeleton v-if="loading" class="mt-2 h-80 w-full" />
+    <USkeleton v-if="loading" class="mt-2 h-96 w-full sm:h-[28rem]" />
     <p v-else-if="chartWellnessData.length === 0" class="mt-2 text-sm text-muted">
       {{ t('hrv_chart_empty') }}
     </p>
-    <ClientOnly v-else>
+    <template v-else>
       <p v-if="settings.showAxisTitles !== false" class="mt-2 text-xs font-medium text-muted">
         {{ t('chart_label_hrv') }} (ms)
         <template v-if="note">· {{ note }}</template>
       </p>
       <div class="relative h-44 sm:h-56">
-        <Line
-          :key="`hrv-${settings.type}-${settings.yScale}`"
-          :data="hrvData"
-          :options="hrvOptions"
-          :plugins="[...(plugins ?? []), endLabelsPlugin]"
-        />
+        <ClientOnly>
+          <Line
+            :key="`hrv-${settings.type}-${settings.yScale}`"
+            :data="hrvData"
+            :options="hrvOptions"
+            :plugins="[...(plugins ?? []), endLabelsPlugin]"
+          />
+        </ClientOnly>
       </div>
       <p v-if="settings.showAxisTitles !== false" class="mt-3 text-xs font-medium text-muted">
         {{ t('chart_label_rhr') }} (bpm)
       </p>
       <div class="relative h-36 sm:h-40">
-        <Line
-          :key="`rhr-${settings.inverseRhr}`"
-          :data="rhrData"
-          :options="rhrOptions"
-          :plugins="[endLabelsPlugin]"
-        />
+        <ClientOnly>
+          <Line
+            :key="`rhr-${settings.inverseRhr}`"
+            :data="rhrData"
+            :options="rhrOptions"
+            :plugins="[endLabelsPlugin]"
+          />
+        </ClientOnly>
       </div>
       <p v-if="settings.showBand" class="mt-1 text-xs text-muted">{{ t('hrv_chart_band') }}</p>
-    </ClientOnly>
+    </template>
   </section>
 </template>
 
@@ -331,7 +335,6 @@
     return {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 500 },
       // The upper plot has room for the names of the marked days.
       layout: { padding: { top: showDates ? 8 : 18, right: 36 } },
       interaction: { mode: 'index' as const, intersect: false },

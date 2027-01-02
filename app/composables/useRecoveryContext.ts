@@ -88,12 +88,11 @@ export function recoveryItemDay(
 export function useRecoveryContext(period: Ref<string | number> | ComputedRef<string | number>) {
   const { dayKey, timezone } = useAthleteDay()
 
-  const { data, pending, refresh, error } = (useFetch as any)('/api/recovery-context', {
-    query: computed(() => ({
-      days: unref(period)
-    })),
-    default: () => []
-  }) as any
+  const fetchPage = usePageFetch()
+  const { data, pending, refresh, error } = usePageData<any[]>(
+    () => `recovery-context:${unref(period)}`,
+    () => fetchPage('/api/recovery-context', { query: { days: unref(period) } })
+  )
 
   const withLabels = useRecoveryContextLabels()
   const items = computed(() => withLabels(data.value || []))
