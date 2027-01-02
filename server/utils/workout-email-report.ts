@@ -574,12 +574,19 @@ function findEfficiency(
 
   const output = (entry: WorkoutEmailSession) =>
     metric === 'power'
-      ? entry.normalizedPower || entry.averageWatts || 0
+      ? entry.averageWatts || entry.normalizedPower || 0
       : (entry.distanceMeters ?? 0) / entry.durationSec
   const perBeat = (entry: WorkoutEmailSession) => output(entry) / entry.averageHr!
   const usual = median(others.map(perBeat))
   const gain = perBeat(workout) / usual - 1
   if (gain < 0.03 || gain > 0.25) return null
+  // The email shows the average, but a steadier ride has a higher one without more work
+  const normalized = [...others, workout].map(
+    (entry) => (entry.normalizedPower ?? 0) / entry.averageHr!
+  )
+  if (metric === 'power' && normalized.every(Boolean)) {
+    if (normalized.at(-1)! / median(normalized.slice(0, -1)) < 1.03) return null
+  }
 
   const show = (value: number) =>
     metric === 'power'
