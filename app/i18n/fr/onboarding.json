@@ -79,5 +79,17 @@
   "setup_insight_retry": "Réessayer",
   "setup_insight_off_title": "L’IA est désactivée",
   "setup_insight_off_desc": "Autorisez l’IA dans les paramètres pour obtenir vos premières analyses.",
-  "setup_insight_open_ai_settings": "Ouvrir les paramètres d’IA"
+  "setup_insight_open_ai_settings": "Ouvrir les paramètres d’IA",
+  "developer": {
+    "title": "Configurer un compte développeur",
+    "subtitle": "Pour les personnes qui créent une application connectée à Coach Watts. Vous ne vous entraînez pas avec ce compte, nous ne posons donc pas de question sur votre santé.",
+    "statement_label": "J’utilise uniquement des données de test (obligatoire)",
+    "statement_help": "J’utilise ce compte uniquement pour créer et tester une application. J’ajoute seulement des séances inventées et d’autres données de test, jamais les données d’entraînement ou de santé d’une personne réelle, y compris les miennes. Personne ne s’entraîne d’après ce que Coach Watts en dit.",
+    "limits": "Un compte développeur ne peut pas connecter de services comme Garmin ou Strava ni utiliser l’application mobile. Vous pourrez le transformer plus tard en compte athlète.",
+    "submit": "Créer un compte développeur",
+    "athlete_link": "Je veux m’entraîner avec Coach Watts",
+    "signup_link": "Vous créez une application ? Configurez un compte développeur",
+    "switch_hint": "Ceci est un compte développeur pour des données de test. Acceptez les deux points pour le transformer en compte athlète. Les séances de test ajoutées y restent jusqu’à ce que vous les supprimiez.",
+    "keep_link": "Garder mon compte développeur"
+  }
 }

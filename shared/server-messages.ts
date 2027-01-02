@@ -8,6 +8,10 @@ export const SERVER_MESSAGES = {
   forbidden: 'Forbidden',
   access_denied: 'Access denied',
   account_deactivated: 'Account deactivated',
+  developer_account_limit:
+    'Developer accounts only hold test data. Switch to an athlete account to do this.',
+  developer_statement_required: 'Accept the developer statement to continue',
+  account_already_set_up: 'This account is already set up',
   account_changed: 'The active account has changed since this page was loaded',
   athlete_access_denied: 'You do not have permission to access this athlete.',
   workout_not_found: 'Workout not found',

@@ -5,7 +5,7 @@
         {{ consentTitle }}
       </h1>
       <p class="mx-auto max-w-sm text-muted">
-        {{ consentSubtitle }}
+        {{ isDeveloperAccount ? t('developer.switch_hint') : consentSubtitle }}
       </p>
     </div>
 
@@ -92,6 +92,19 @@
       >
         {{ isValid ? consentSubmitReady : consentSubmitDisabled }}
       </UButton>
+
+      <p class="text-center text-sm">
+        <NuxtLink
+          :to="
+            isDeveloperAccount
+              ? '/developer'
+              : { path: '/onboarding/developer', query: route.query }
+          "
+          class="text-muted underline underline-offset-4 hover:text-highlighted"
+        >
+          {{ isDeveloperAccount ? t('developer.keep_link') : t('developer.signup_link') }}
+        </NuxtLink>
+      </p>
     </form>
   </div>
 </template>
@@ -112,7 +125,7 @@
   const tolgee = useTolgee(['language'])
   const localeCookie = useCookie(LOCALE_COOKIE_NAME, { maxAge: 60 * 60 * 24 * 365 })
   const route = useRoute()
-  const { refresh } = useAuth()
+  const { data: session, refresh } = useAuth()
   const toast = useToast()
   const { trackConsentViewed, trackConsentCompleted } = useAnalytics()
 
@@ -123,6 +136,8 @@
       undefined
     )
   }
+
+  const isDeveloperAccount = computed(() => !!session.value?.user?.isDeveloperAccount)
 
   const acceptedTerms = ref(false)
   const acceptedHealth = ref(false)

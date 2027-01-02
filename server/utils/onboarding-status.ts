@@ -1,3 +1,4 @@
+import { isDeveloperAccount } from './developer-account'
 import {
   buildOnboardingSteps,
   deriveCurrentStep,
@@ -127,6 +128,7 @@ export async function resolveOnboardingStatus(
       aiConsentGranted: true,
       termsAcceptedAt: true,
       healthConsentAcceptedAt: true,
+      developerStatementAcceptedAt: true,
       accounts: {
         select: { provider: true },
         orderBy: { createdAt: 'asc' }
@@ -209,7 +211,8 @@ export async function resolveOnboardingStatus(
     hasSetupDismissedSinceRestart(userId, restartLog?.createdAt)
   ])
   // Either one puts the setup away. Only a viewed insight counts as one.
-  const activationComplete = firstValueViewed || setupDismissed
+  // A developer account has nothing to connect.
+  const activationComplete = firstValueViewed || setupDismissed || isDeveloperAccount(user)
 
   const accountProviders = user.accounts.map((account) => account.provider)
   const signupMethod = deriveSignupMethod(accountProviders)

@@ -185,4 +185,24 @@ describe('getEffectiveUserId deactivated account rejection', () => {
     expect(getAccessToken).not.toHaveBeenCalled()
     expect(oAuthTokenUpdate).not.toHaveBeenCalled()
   })
+
+  it.each([
+    [true, null, false],
+    [false, null, true],
+    [true, new Date(), true]
+  ])(
+    'official app %s, health consent %s: a developer account gets in %s',
+    async (isOfficial, healthConsentAcceptedAt, allowed) => {
+      const { getEffectiveUserId } = await import('../../../../server/utils/coaching')
+      getAccessToken.mockResolvedValue({
+        ...activeToken,
+        app: { isOfficial },
+        user: { id: 'user-1', developerStatementAcceptedAt: new Date(), healthConsentAcceptedAt }
+      })
+
+      const result = getEffectiveUserId(bearerEvent())
+      if (allowed) await expect(result).resolves.toBe('user-1')
+      else await expect(result).rejects.toMatchObject({ statusCode: 403 })
+    }
+  )
 })

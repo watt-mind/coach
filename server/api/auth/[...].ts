@@ -22,6 +22,11 @@ import {
   triggerInitialProviderIngest,
   userHasHealthConsent
 } from '../../utils/deferred-provider-ingest'
+import {
+  dropServiceTokens,
+  hasDeveloperAccount,
+  isDeveloperAccount
+} from '../../utils/developer-account'
 import { recordAccountCreated } from '../../utils/product-analytics'
 import { isAppleSignInConfigured, resolveAppleClientSecret } from '../../utils/apple-client-secret'
 import { attributeReferralFromEvent } from '../../utils/referrals'
@@ -164,6 +169,10 @@ adapter.deleteSession = (async (sessionToken: string) => {
 
 const syncIntervalsIntegration = async (user: any, account: any) => {
   try {
+    if (await hasDeveloperAccount(user.id)) {
+      await dropServiceTokens(prisma, user.id)
+      return
+    }
     await prisma.integration.upsert({
       where: {
         userId_provider: {
@@ -229,6 +238,10 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
 
 const syncStravaIntegration = async (user: any, account: any) => {
   try {
+    if (await hasDeveloperAccount(user.id)) {
+      await dropServiceTokens(prisma, user.id)
+      return
+    }
     await prisma.integration.upsert({
       where: {
         userId_provider: {
@@ -468,6 +481,7 @@ const authHandler = NuxtAuthHandler({
         session.user.language = user.language || 'English'
         session.user.uiLanguage = user.uiLanguage || 'en'
         session.user.termsAcceptedAt = user.termsAcceptedAt || null
+        session.user.isDeveloperAccount = isDeveloperAccount(user)
         // Surface deactivatedAt so client middleware can force sign-out with a
         // message; server middleware invalidates the cookie/DB session.
         session.user.deactivatedAt = user.deactivatedAt

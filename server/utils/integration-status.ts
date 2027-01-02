@@ -1,3 +1,4 @@
+import { hasDeveloperAccount } from './developer-account'
 import { prisma } from './db'
 
 export async function getUserIntegrationStatus(userId: string) {
@@ -72,7 +73,7 @@ export async function getUserIntegrationStatus(userId: string) {
 
   if (hasIntervalsAccount && !hasIntervalsIntegration) {
     const account = user.accounts.find((a) => a.provider === 'intervals')
-    if (account?.access_token) {
+    if (account?.access_token && !(await hasDeveloperAccount(user.id))) {
       try {
         const newIntegration = await prisma.integration.create({
           data: {

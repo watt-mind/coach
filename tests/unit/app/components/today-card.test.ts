@@ -6,6 +6,8 @@ import { computed } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TrainingRecommendationCard from '../../../../app/components/dashboard/TrainingRecommendationCard.vue'
 import MiniWorkoutChart from '../../../../app/components/workouts/MiniWorkoutChart.vue'
+import AddWorkoutModal from '../../../../app/components/dashboard/AddWorkoutModal.vue'
+import WorkoutIdeaRow from '../../../../app/components/dashboard/WorkoutIdeaRow.vue'
 import NextFueling from '../../../../app/components/nutrition/NextFueling.vue'
 
 vi.mock('@tolgee/vue', () => {
@@ -162,6 +164,141 @@ describe('Today card', () => {
     const wrapper = await mountCard()
     expect(wrapper.text()).toContain('training_recommendation_checkin_partial_title')
     expect(wrapper.text()).toContain('Legs')
+  })
+})
+
+describe('Today card without a planned workout', () => {
+  const idea = {
+    source: 'library',
+    id: 'saved',
+    title: 'Sweet spot',
+    type: 'Ride',
+    durationSec: 4500,
+    tss: 72,
+    workIntensity: 0.85
+  }
+  let answer: any
+  let calls: Array<[string, any]>
+  let reads: string[]
+  let isOffline: boolean
+
+  beforeEach(() => {
+    clearPageState()
+    answer = { recorded: [], ideas: [idea], easyBecause: null }
+    calls = []
+    reads = []
+    isOffline = false
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(async (url: string, options?: any) => {
+        if (options?.method) calls.push([`${options.method} ${url}`, options.body])
+        else reads.push(url)
+        if (options?.method && isOffline) throw new Error('offline')
+        if (url === '/api/workouts/today-ideas') return answer
+        if (url === '/api/workouts/planned/today') return []
+        return options?.method === 'POST' ? { workout: { id: 'new' } } : null
+      })
+    )
+    const store = useRecommendationStore()
+    store.todayWorkouts = []
+    store.workoutsLoaded = true
+    store.todayRecommendation = null
+    useState<any>('onboarding-status').value = { hasActivePlan: true }
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    useState<any>('onboarding-status').value = null
+  })
+
+  it('puts an idea on today and can take it back', async () => {
+    const wrapper = await mountCard()
+    wrapper.findComponent(WorkoutIdeaRow).vm.$emit('add')
+    await flushPromises()
+    expect(calls[0]).toMatchObject([
+      'POST /api/planned-workouts',
+      { title: 'Sweet spot', durationSec: 4500, libraryTemplateId: 'saved' }
+    ])
+    expect(wrapper.emitted('schedule-changed')).toHaveLength(1)
+    const toast = useToast().toasts.value.at(-1) as any
+    await toast.actions[0].onClick()
+    expect(calls[1]![0]).toBe('DELETE /api/planned-workouts/new')
+  })
+
+  it('moves the next session of the plan, and back', async () => {
+    answer.ideas = [{ ...idea, source: 'plan', id: 'next', day: '2099-01-03' }]
+    const wrapper = await mountCard()
+    wrapper.findComponent(WorkoutIdeaRow).vm.$emit('add')
+    await flushPromises()
+    const [url, body] = calls[0]!
+    expect(url).toBe('PATCH /api/planned-workouts/next')
+    expect(body.sourceDate).toBe('2099-01-03')
+    const toast = useToast().toasts.value.at(-1) as any
+    await toast.actions[0].onClick()
+    expect(calls[1]![1]).toEqual({ date: '2099-01-03', sourceDate: body.date })
+  })
+
+  it('looks again after a failure, because the session may have moved', async () => {
+    const wrapper = await mountCard()
+    isOffline = true
+    wrapper.findComponent(WorkoutIdeaRow).vm.$emit('add')
+    await flushPromises()
+    expect(wrapper.emitted('schedule-changed')).toHaveLength(1)
+  })
+
+  it('shows its buttons when the page could not load the ideas', async () => {
+    answer = Promise.reject(new Error('offline'))
+    answer.catch(() => {})
+    const day = useAthleteDay().dayKey.value
+    await mountSuspended({
+      setup: () => {
+        useTodayIdeas(day)
+        return () => null
+      }
+    })
+    await flushPromises()
+    const wrapper = await mountCard()
+    expect(wrapper.text()).toContain('today_ideas_choose')
+  })
+
+  it('keeps the ideas folded when the coach advises rest', async () => {
+    useRecommendationStore().todayRecommendation = {
+      status: 'COMPLETED',
+      recommendation: 'rest',
+      reasoning: 'Your body needs a break',
+      createdAt: '2026-03-08T07:00:00Z'
+    }
+    const wrapper = await mountCard()
+    expect(wrapper.text()).toContain('today_ideas_train_anyway')
+    expect(wrapper.findComponent(WorkoutIdeaRow).exists()).toBe(false)
+  })
+
+  it('loads the workouts to choose from at its first opening', async () => {
+    const wrapper = await mountSuspended(AddWorkoutModal, {
+      props: { open: true, adding: null, keyOf: () => '', chartProps: () => ({}) }
+    })
+    expect(reads).toContain('/api/workouts/repeatable')
+    wrapper.unmount()
+  })
+
+  it('shows what was recorded without a plan as done', async () => {
+    answer = {
+      recorded: [
+        {
+          id: 'ride',
+          title: 'Coffee ride',
+          type: 'Ride',
+          durationSec: 3600,
+          tss: 40,
+          endedAt: '2026-03-08T10:00:00Z'
+        }
+      ],
+      ideas: [],
+      easyBecause: null
+    }
+    const wrapper = await mountCard()
+    expect(wrapper.text()).toContain('training_recommendation_done_title')
+    expect(wrapper.text()).toContain('Coffee ride')
+    expect(wrapper.text()).not.toContain('training_recommendation_no_workout')
   })
 })
 

@@ -79,5 +79,17 @@
   "setup_insight_retry": "Újrapróbálás",
   "setup_insight_off_title": "Az AI ki van kapcsolva",
   "setup_insight_off_desc": "Engedélyezd az AI-t a beállításokban, hogy megkapd az első elemzéseidet.",
-  "setup_insight_open_ai_settings": "AI-beállítások megnyitása"
+  "setup_insight_open_ai_settings": "AI-beállítások megnyitása",
+  "developer": {
+    "title": "Fejlesztői fiók beállítása",
+    "subtitle": "Azoknak, akik a Coach Wattshoz kapcsolódó alkalmazást készítenek. Ezzel a fiókkal nem edzel, ezért nem kérdezünk az egészségedről.",
+    "statement_label": "Csak tesztadatokat használok (kötelező)",
+    "statement_help": "Ezt a fiókot csak alkalmazás fejlesztésére és tesztelésére használom. Csak kitalált edzéseket és más tesztadatokat adok hozzá, valódi ember edzés- vagy egészségügyi adatait soha, a sajátjaimat sem. Senki nem edz az alapján, amit a Coach Watts ezekről mond.",
+    "limits": "Fejlesztői fiókkal nem csatlakoztathatsz olyan szolgáltatásokat, mint a Garmin vagy a Strava, és a mobilalkalmazást sem használhatod. Később sportolói fiókká alakíthatod.",
+    "submit": "Fejlesztői fiók létrehozása",
+    "athlete_link": "Edzeni szeretnék a Coach Watts-szal",
+    "signup_link": "Alkalmazást készítesz? Állíts be fejlesztői fiókot",
+    "switch_hint": "Ez egy tesztadatokra szolgáló fejlesztői fiók. Fogadd el mindkét pontot, hogy sportolói fiókká alakítsd. A hozzáadott tesztedzések benne maradnak, amíg nem törlöd őket.",
+    "keep_link": "Fejlesztői fiók megtartása"
+  }
 }

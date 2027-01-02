@@ -6,6 +6,7 @@ import { validateApiKey } from './auth-api-key'
 import { getServerSession } from './session'
 import { RESOLVED_FULL_USER_KEY } from './session-lookup'
 import { prisma } from './db'
+import { rejectOfficialAppForDevelopers } from './developer-account'
 
 /**
  * Validates an OAuth Bearer token.
@@ -58,6 +59,10 @@ export async function validateOAuthToken(event: H3Event) {
     isOfficialApp: Boolean(token.app?.isOfficial)
   }
 }
+
+const CONSENT_PATHS = ['/api/user/consent', '/api/user/onboarding-status']
+const isConsentRequest = (event: H3Event) =>
+  CONSENT_PATHS.includes((event.path || '').split('?')[0]!)
 
 export interface RequireAuthOptions {
   /**
@@ -126,6 +131,8 @@ export async function requireAuth(
   const grant = await validateOAuthToken(event)
   if (grant) {
     ensureActiveUser(grant.user)
+    // The app may still ask for the health consent, which makes it an athlete account.
+    if (!isConsentRequest(event)) rejectOfficialAppForDevelopers(grant.user, grant.isOfficialApp)
     if (
       options?.allowOAuth === false ||
       (options?.allowOAuth === 'official' && !grant.isOfficialApp) ||

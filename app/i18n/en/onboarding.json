@@ -79,5 +79,17 @@
   "setup_insight_retry": "Try again",
   "setup_insight_off_title": "AI is turned off",
   "setup_insight_off_desc": "Allow AI in the settings to get your first insights.",
-  "setup_insight_open_ai_settings": "Open AI settings"
+  "setup_insight_open_ai_settings": "Open AI settings",
+  "developer": {
+    "title": "Set up a developer account",
+    "subtitle": "For people who build an app that connects to Coach Watts. You don’t train with this account, so we don’t ask about your health.",
+    "statement_label": "I only use test data (required)",
+    "statement_help": "I use this account only to build and test an app. I only add made-up workouts and other test data, never a real person’s training or health data, including my own. Nobody trains by what Coach Watts says about it.",
+    "limits": "A developer account can’t connect services like Garmin or Strava and can’t use the mobile app. You can turn it into an athlete account later.",
+    "submit": "Create developer account",
+    "athlete_link": "I want to train with Coach Watts",
+    "signup_link": "Building an app? Set up a developer account",
+    "switch_hint": "This is a developer account for test data. Accept both points to turn it into an athlete account. Test workouts you added stay in it until you delete them.",
+    "keep_link": "Keep my developer account"
+  }
 }

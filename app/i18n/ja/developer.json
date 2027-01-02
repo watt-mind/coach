@@ -110,5 +110,8 @@
   "client_secret_label": "クライアントシークレット",
   "redirect_invalid": "https://example.com/callback のような完全なURLを1行に1つ入力してください",
   "redirect_count": "リダイレクト先は1～10件入力してください",
-  "homepage_invalid": "ホームページのURLは http、https、mailto のいずれかで始めてください"
+  "homepage_invalid": "ホームページのURLは http、https、mailto のいずれかで始めてください",
+  "account_notice_title": "開発者アカウント：テストデータのみ",
+  "account_notice_desc": "実際のトレーニングデータや健康データは追加しないでください。GarminやStravaなどのサービスとモバイルアプリは利用できません。",
+  "account_notice_switch": "アスリートアカウントに切り替える"
 }

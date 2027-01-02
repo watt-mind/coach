@@ -8,6 +8,13 @@ export function isSkippedWorkout(workout: any): boolean {
   return workout.completionStatus === 'SKIPPED' && !workout.completed
 }
 
+/** Training without a plan overtakes the advice that was given before it. */
+function isNewerThanUnplannedTraining(recommendation: any, done: any[]): boolean {
+  const ends = done.flatMap(({ unplannedUntil }) => unplannedUntil ?? [])
+  if (!ends.length || ends.length < done.length) return true
+  return ends.every((end) => Date.parse(recommendation.createdAt) > Date.parse(end))
+}
+
 /** Sorts out what the athlete has to know first from today's workouts and the coach's advice. */
 export function todayAnswer(
   workouts: any[],
@@ -46,7 +53,8 @@ export function todayAnswer(
       : !allDone ||
         (recommendation.status === 'COMPLETED' &&
           recommendation.analysisJson?.guardrails?.plannedWorkoutCandidateCount === 0 &&
-          !recommendation.userAccepted))
+          !recommendation.userAccepted)) &&
+    isNewerThanUnplannedTraining(recommendation, allDone ? training : [])
 
   let lead: TodayLead = null
   if (allDone) lead = 'done'

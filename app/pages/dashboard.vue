@@ -129,10 +129,12 @@
 
             <!-- The answer: what to do today, and whether the athlete is ready for it. -->
             <DashboardTrainingRecommendationCard
+              :key="dayKey"
               :checkin-loading="isMissing('checkin')"
               @open-details="openRecommendationModal"
               @open-checkin="openCheckinModal"
               @sync="handleSync"
+              @schedule-changed="onScheduleChanged"
             />
 
             <DashboardPlanProposalCard :key="dayKey" @changed="onPlanChanged" />
@@ -756,10 +758,16 @@
     return fetchTodayNutrition()
   }
 
-  function onPlanChanged() {
+  /** Today's workouts are known already; the cards about food and the next days follow. */
+  function onScheduleChanged() {
     if (nutritionEnabled.value) void fetchTodayNutrition()
-    void recommendationStore.fetchTodayWorkout()
     void fetchUpcomingWorkouts()
+  }
+
+  function onPlanChanged() {
+    onScheduleChanged()
+    void recommendationStore.fetchTodayWorkout()
+    todayVersion.value++
   }
 
   let upcomingRequest = 0
