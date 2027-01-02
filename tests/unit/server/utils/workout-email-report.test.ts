@@ -114,3 +114,84 @@ it('survives a recording with gaps and no usable values', () => {
     /NaN|Infinity|undefined/
   )
 })
+
+describe('every sport and missing data', () => {
+  it.each([
+    ['swim', 'Faster than usual'],
+    ['row', '5 even efforts'],
+    ['ski-day', '4:48 h of training done'],
+    ['hike', 'Good to have you back at it'],
+    ['manual-ride', '45 min of training done'],
+    ['broken-sensors', '50 min of training done']
+  ])('%s: %s', (example, headline) => {
+    expect(report(example).headline).toBe(headline)
+  })
+
+  it('tells swims and rows in metres', () => {
+    const value = (example: string) =>
+      report(example, { distanceUnits: 'Miles' }).stats.find(({ label }) => label === 'Distance')
+    expect(value('swim')).toMatchObject({ value: '2,600', unit: 'm', usual: 'usually 2,300 m' })
+    expect(value('row')).toMatchObject({ value: '11,400', unit: 'm' })
+  })
+
+  it('does not count the metres of a ski lift', () => {
+    expect(report('ski-day').stats.map(({ label }) => label)).not.toContain('Climbing')
+    const { workout } = input('ski-day')
+    const tour = report('ski-day', { workout: { ...workout, type: 'BackcountrySki' } })
+    expect(tour.stats.map(({ label }) => label)).toContain('Climbing')
+  })
+
+  it.each(['WeightTraining', 'Crossfit', 'RockClimbing', 'Snowboard', 'Surfing', 'Workout'])(
+    'calls %s with a low heart rate no easy day',
+    (type) => {
+      const { workout } = input('ski-day')
+      const { headline, summary } = report('ski-day', { workout: { ...workout, type } })
+      expect(headline).toContain('4:48 h')
+      expect(summary).toContain('muscles')
+    }
+  )
+
+  it('does not hold strength work to a planned load', () => {
+    const plan = { durationSec: 3120, load: 12 }
+    expect(report('strength', { plan })).toMatchObject({
+      headline: 'Done as planned',
+      plan: { verdict: 'The time matches what was planned.', rows: [{ label: 'Duration' }] }
+    })
+  })
+
+  it('judges a session by no sensor that recorded only a small part of it', () => {
+    const result = report('broken-sensors')
+    expect(result.shape).toBeUndefined()
+    expect(result.zones).toBeUndefined()
+  })
+
+  it('leaves out a distance that nobody covers', () => {
+    const labels = report('broken-sensors').stats.map(({ label }) => label)
+    expect(labels).not.toContain('Distance')
+    expect(labels).not.toContain('Avg pace')
+  })
+
+  it('shows no pace for the intervals of a ride without power', () => {
+    const result = report('intervals', {
+      efforts: [1, 2, 3].map(() => ({ seconds: 480, speed: 9, heartRate: 160 }))
+    })
+    expect(result.efforts?.[0]?.value).toBe('160 bpm')
+    expect(JSON.stringify(result)).not.toContain('/km')
+  })
+
+  it('compares an e-bike ride with no other rides', () => {
+    const { workout } = input('intervals')
+    const { stats } = report('intervals', { workout: { ...workout, type: 'EBikeRide' } })
+    expect(stats.every(({ usual }) => !usual)).toBe(true)
+  })
+
+  it('draws no conclusion from weeks in which sessions have no load', () => {
+    expect(report('manual-ride').week?.text).toContain('Some sessions of these weeks have no load')
+  })
+
+  it('judges the next session from the day of the workout', () => {
+    const { next } = input('too-hard')
+    const later = { ...next!, inDays: 1, daysAfter: 2 }
+    expect(report('too-hard', { next: later }).next?.note).toBeUndefined()
+  })
+})

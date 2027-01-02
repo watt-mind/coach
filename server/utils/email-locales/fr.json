@@ -228,7 +228,7 @@
     "event_tomorrow": "{title}, c’est demain. Bonne chance !",
     "usual": "d’habitude {value}",
     "is_strength": "{time} de renforcement effectuées",
-    "means_strength": "La charge ne reflète qu’une partie de ce que le renforcement demande à vos muscles. Vous pouvez donc le sentir plus longtemps que le chiffre ne le suggère.",
+    "means_strength": "Les chiffres ne montrent qu’une partie de ce que cela demande à vos muscles : vous pouvez donc le sentir plus longtemps qu’ils ne le suggèrent.",
     "done_title": "Réalisé comme prévu",
     "shorter_title": "Plus court que prévu",
     "longer_title": "Plus long que prévu",
@@ -243,6 +243,17 @@
     "new_title": "Les comparaisons arrivent bientôt",
     "new_text": "Après environ trois semaines de séances, cet e-mail montrera aussi comment chacune se compare à votre entraînement habituel.",
     "chat": "Interroger votre coach",
-    "finish_title": "Vous avez fini plus fort que vous n’avez commencé"
+    "finish_title": "Vous avez fini plus fort que vous n’avez commencé",
+    "return_title": "Content de vous revoir à l’entraînement",
+    "return_text": "Votre dernière séance de ce type remonte à {days} jours. Reprenez pas à pas, même si cela vous a semblé facile.",
+    "faster_title": "Plus rapide que d’habitude",
+    "faster_text": "{now} en moyenne, contre environ {usual} lors de vos {count} dernières séances de longueur semblable.",
+    "plan_done_time": "La durée correspond à ce qui était prévu.",
+    "plan_done_load": "La charge correspond à ce qui était prévu.",
+    "week_partial": "Certaines séances de ces semaines n’ont pas de charge, les barres ne montrent donc pas tout ce que vous avez fait.",
+    "no_load": "Il n’y a pas de charge d’entraînement pour cette séance, elle ne compte donc pas dans vos chiffres de condition.",
+    "no_sensor": "Avec la fréquence cardiaque ou la puissance, cet e-mail montre aussi à quel point c’était dur.",
+    "no_zones_title": "Plus qu’une étape pour voir vos zones",
+    "no_zones_text": "Ajoutez votre fréquence cardiaque au seuil ou maximale dans les réglages, et cet e-mail montrera aussi le temps passé dans chaque zone."
   }
 }

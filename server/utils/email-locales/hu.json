@@ -228,7 +228,7 @@
     "event_tomorrow": "{title}: holnap lesz. Sok sikert!",
     "usual": "máskor {value}",
     "is_strength": "{time} erősítés teljesítve",
-    "means_strength": "A terhelés csak egy részét mutatja annak, amit az erősítés az izmaidtól kér, ezért tovább érezheted, mint amit a szám sugall.",
+    "means_strength": "A számok csak egy részét mutatják annak, amit ez az izmaidtól kíván, ezért tovább érezheted, mint amit sejtetnek.",
     "done_title": "A terv szerint teljesítve",
     "shorter_title": "Rövidebb a tervezettnél",
     "longer_title": "Hosszabb a tervezettnél",
@@ -243,6 +243,17 @@
     "new_title": "Hamarosan jönnek az összehasonlítások",
     "new_text": "Körülbelül három hét edzés után ez az e-mail azt is megmutatja, milyen volt az adott edzés a megszokotthoz képest.",
     "chat": "Kérdezd az edződet",
-    "finish_title": "Erősebben fejezted be, mint ahogy kezdted"
+    "finish_title": "Erősebben fejezted be, mint ahogy kezdted",
+    "return_title": "Jó, hogy újra belevágtál",
+    "return_text": "Az előző ilyen edzésed {days} napja volt. Lépésről lépésre építsd fel újra, akkor is, ha most könnyűnek érezted.",
+    "faster_title": "Gyorsabb, mint általában",
+    "faster_text": "Az átlagod {now} volt, az utóbbi {count} hasonló hosszúságú edzésen nagyjából {usual}.",
+    "plan_done_time": "Az idő megfelel a tervnek.",
+    "plan_done_load": "A terhelés megfelel a tervnek.",
+    "week_partial": "Ezeknek a heteknek néhány edzéséhez nincs terhelés, ezért az oszlopok nem mutatnak mindent, amit csináltál.",
+    "no_load": "Nincs hozzá edzésterhelés, ezért nem számít bele a fittségi adataidba.",
+    "no_sensor": "Pulzussal vagy teljesítménnyel ez az e-mail azt is megmutatja, mennyire volt kemény.",
+    "no_zones_title": "Már csak egy lépés hiányzik a zónáidhoz",
+    "no_zones_text": "Add meg a beállításokban a küszöb- vagy a maximális pulzusodat, és ez az e-mail azt is megmutatja, mennyi időt töltöttél az egyes zónákban."
   }
 }

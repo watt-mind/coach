@@ -369,11 +369,238 @@ function record20(): Example {
   }
 }
 
+const other = (
+  type: string,
+  days: number,
+  minutes: number,
+  load: number | null,
+  rest: Partial<WorkoutEmailSession> = {}
+): WorkoutEmailSession => ({
+  date: daysAgo(days),
+  type,
+  durationSec: minutes * 60,
+  load,
+  ...rest
+})
+
+/** A pool swim from a watch without heart rate. */
+function swim(): Example {
+  const session = (days: number, meters: number, per100: number) =>
+    other('Swim', days, (meters * per100) / 6000, Math.round(meters / 60), {
+      distanceMeters: meters
+    })
+  return {
+    name: 'Ines',
+    title: 'Masters swim',
+    input: {
+      language: 'en',
+      timezone: 'Europe/Lisbon',
+      workout: { ...session(0, 2600, 112), elevationGain: 0 },
+      history: [
+        session(3, 2200, 118),
+        ride(5, 90, 62, 168, 134),
+        session(7, 2400, 117),
+        session(10, 2000, 119),
+        ride(12, 90, 60, 166, 134),
+        session(14, 2500, 120),
+        session(17, 2200, 118),
+        ride(19, 75, 52, 165, 133),
+        session(24, 2400, 121),
+        ride(27, 130, 92, 168, 138)
+      ],
+      plan: { durationSec: 3000 },
+      next: { title: 'Endurance ride', inDays: 2, weekday: 'Thursday', durationSec: 5400 },
+      fitness: { ctl: 31, atl: 35 }
+    }
+  }
+}
+
+/** A ride typed in by hand: nothing but a duration. */
+function manualRide(): Example {
+  return {
+    name: 'Noah',
+    title: 'Spin class',
+    input: {
+      language: 'en',
+      timezone: 'Europe/London',
+      workout: { date: now, type: 'Ride', durationSec: 2700, load: null },
+      history: [
+        ride(3, 90, 62, 168, 134),
+        other('Ride', 5, 45, null),
+        ride(10, 120, 88, 172, 137),
+        ride(16, 60, 68, 189, 146),
+        ride(24, 90, 58, 163, 134)
+      ],
+      next: { title: 'Long ride', inDays: 4, weekday: 'Saturday', durationSec: 9000, load: 110 }
+    }
+  }
+}
+
+/** Lifts bring the metres of climbing, and a low heart rate does not make it an easy day. */
+function skiDay(): Example {
+  const { time, heartrate } = record(
+    Array.from({ length: 24 }, (_, lap): Block[] => [
+      [240, 132 - (lap % 3) * 4],
+      [480, 92]
+    ]).flat(),
+    { seed: 13, jitter: 0.08, hr: (value) => value }
+  )
+  return {
+    name: 'Luca',
+    title: 'Dolomites with friends',
+    input: {
+      language: 'en',
+      timezone: 'Europe/Rome',
+      workout: {
+        date: now,
+        type: 'AlpineSki',
+        durationSec: time.length,
+        distanceMeters: 38400,
+        elevationGain: 5200,
+        averageHr: 108,
+        load: 72
+      },
+      streams: { time, heartrate },
+      hrZones: buildHrZonesFromThreshold(170, 188),
+      lthr: 170,
+      history: [
+        run(5, 10, 318, 152),
+        run(9, 8, 332, 145),
+        run(12, 10, 316, 153),
+        run(16, 8, 334, 145),
+        run(19, 11, 319, 152),
+        run(24, 8, 333, 144)
+      ],
+      next: { title: 'Tempo run', inDays: 1, weekday: 'Wednesday', durationSec: 3000, load: 61 },
+      fitness: { ctl: 29, atl: 33 }
+    }
+  }
+}
+
+/** With heart rate, but without a threshold to read it against. */
+function hike(): Example {
+  const { time, heartrate } = record(
+    [
+      [4800, 138],
+      [1200, 96],
+      [6600, 118]
+    ],
+    { seed: 17, jitter: 0.1, hr: (value) => value }
+  )
+  return {
+    name: 'Sanne',
+    title: 'Ridge trail',
+    input: {
+      language: 'en',
+      timezone: 'Europe/Amsterdam',
+      workout: {
+        date: now,
+        type: 'Hike',
+        durationSec: time.length,
+        distanceMeters: 13800,
+        elevationGain: 780,
+        averageHr: 123,
+        load: 96,
+        isTrimp: true
+      },
+      streams: { time, heartrate },
+      hrZones: [],
+      history: [
+        other('Hike', 30, 150, 70, { isTrimp: true, distanceMeters: 9600 }),
+        other('Hike', 37, 180, 84, { isTrimp: true, distanceMeters: 11200 }),
+        other('Hike', 44, 120, 55, { isTrimp: true, distanceMeters: 8000 }),
+        other('Hike', 58, 165, 77, { isTrimp: true, distanceMeters: 10100 })
+      ]
+    }
+  }
+}
+
+/** A chest strap that stopped after ten minutes, and a distance with a jump of the GPS. */
+function brokenRun(): Example {
+  const base = easyRun().input
+  const { time, heartrate } = base.streams!
+  return {
+    name: 'Jonas',
+    title: 'Evening run',
+    input: {
+      ...base,
+      workout: { ...base.workout, durationSec: 3000, distanceMeters: 94000, load: 52 },
+      streams: {
+        time: time!.slice(0, 3000),
+        heartrate: heartrate!.slice(0, 3000).map((value, second) => (second < 600 ? value : 0))
+      }
+    }
+  }
+}
+
+function row(): Example {
+  const ftp = 210
+  const { time, values, heartrate } = record(
+    [
+      [600, 130],
+      ...Array.from({ length: 5 }, (): Block[] => [
+        [240, 212],
+        [120, 80]
+      ]).flat(),
+      [480, 110]
+    ],
+    { seed: 23, hr: (watts) => 92 + watts * 0.36 }
+  )
+  const session = (days: number, meters: number, watts: number) =>
+    other('Rowing', days, meters / 240, Math.round(meters / 180), {
+      distanceMeters: meters,
+      averageWatts: watts,
+      averageHr: 142
+    })
+  return {
+    name: 'Freya',
+    title: '5 × 4 min on the erg',
+    input: {
+      language: 'en',
+      timezone: 'Europe/Copenhagen',
+      workout: {
+        ...session(0, 11400, 142),
+        durationSec: time.length,
+        averageHr: 148,
+        normalizedPower: 172,
+        load: 58
+      },
+      streams: { time, watts: values, heartrate },
+      powerZones: buildPowerZonesFromFtp(ftp),
+      hrZones: buildHrZonesFromThreshold(172, 190),
+      ftp,
+      lthr: 172,
+      efforts: [212, 213, 211, 212, 214].map((watts, index) => ({
+        seconds: 240,
+        watts,
+        heartRate: 163 + index
+      })),
+      history: [
+        session(2, 10000, 138),
+        session(5, 8000, 145),
+        session(9, 12000, 136),
+        session(12, 8000, 144),
+        session(16, 10000, 137),
+        session(20, 8000, 143),
+        session(25, 10000, 136)
+      ],
+      next: { title: 'Steady row', inDays: 1, weekday: 'Wednesday', durationSec: 2700, load: 30 },
+      fitness: { ctl: 34, atl: 41 }
+    }
+  }
+}
+
 export const workoutEmailExamples: Record<string, () => Example> = {
   intervals,
   'personal-best': record20,
   'long-run': easyRun,
   'too-hard': tooHard,
   'new-athlete': newAthlete,
-  strength
+  strength,
+  swim,
+  row,
+  'ski-day': skiDay,
+  hike,
+  'manual-ride': manualRide,
+  'broken-sensors': brokenRun
 }

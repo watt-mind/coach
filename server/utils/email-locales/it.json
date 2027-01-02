@@ -228,7 +228,7 @@
     "event_tomorrow": "{title} è domani. In bocca al lupo!",
     "usual": "di solito {value}",
     "is_strength": "{time} di lavoro di forza completati",
-    "means_strength": "Il carico mostra solo una parte di ciò che la forza chiede ai muscoli, quindi puoi sentirlo più a lungo di quanto dica il numero.",
+    "means_strength": "I numeri mostrano solo una parte di ciò che questo chiede ai muscoli, quindi puoi sentirlo più a lungo di quanto suggeriscano.",
     "done_title": "Fatto come previsto",
     "shorter_title": "Più corto del previsto",
     "longer_title": "Più lungo del previsto",
@@ -243,6 +243,17 @@
     "new_title": "I confronti arrivano presto",
     "new_text": "Dopo circa tre settimane di allenamenti, questa email mostrerà anche come ognuno si confronta con il tuo allenamento abituale.",
     "chat": "Chiedi al tuo coach",
-    "finish_title": "Hai finito più forte di come hai iniziato"
+    "finish_title": "Hai finito più forte di come hai iniziato",
+    "return_title": "Bello riaverti in azione",
+    "return_text": "La tua ultima sessione di questo tipo risale a {days} giorni fa. Riprendi un passo alla volta, anche se ti è sembrata facile.",
+    "faster_title": "Più veloce del solito",
+    "faster_text": "Hai tenuto in media {now}, contro circa {usual} nelle ultime {count} sessioni di lunghezza simile.",
+    "plan_done_time": "Il tempo corrisponde a quanto previsto.",
+    "plan_done_load": "Il carico corrisponde a quanto previsto.",
+    "week_partial": "Alcune sessioni di queste settimane non hanno un carico, quindi le barre non mostrano tutto ciò che hai fatto.",
+    "no_load": "Non c’è un carico di allenamento per questa sessione, quindi non conta nei tuoi dati di fitness.",
+    "no_sensor": "Con la frequenza cardiaca o la potenza, questa e-mail mostra anche quanto è stata dura.",
+    "no_zones_title": "Manca un passo per vedere le tue zone",
+    "no_zones_text": "Aggiungi nelle impostazioni la frequenza cardiaca di soglia o massima, e questa e-mail mostrerà anche quanto tempo hai passato in ogni zona."
   }
 }

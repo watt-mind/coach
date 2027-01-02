@@ -228,7 +228,7 @@
     "event_tomorrow": "{title} ist morgen. Viel Erfolg!",
     "usual": "sonst {value}",
     "is_strength": "{time} Krafttraining geschafft",
-    "means_strength": "Die Belastung zeigt nur einen Teil dessen, was Krafttraining deinen Muskeln abverlangt. Du kannst es also länger spüren, als die Zahl vermuten lässt.",
+    "means_strength": "Zahlen zeigen nur einen Teil dessen, was das deinen Muskeln abverlangt. Du kannst es also länger spüren, als sie vermuten lassen.",
     "done_title": "Wie geplant geschafft",
     "shorter_title": "Kürzer als geplant",
     "longer_title": "Länger als geplant",
@@ -243,6 +243,17 @@
     "new_title": "Vergleiche folgen bald",
     "new_text": "Nach etwa drei Wochen Training zeigt diese E-Mail auch, wie sich jedes Workout von deinem üblichen Training unterscheidet.",
     "chat": "Deinen Coach dazu fragen",
-    "finish_title": "Du hast stärker aufgehört als angefangen"
+    "finish_title": "Du hast stärker aufgehört als angefangen",
+    "return_title": "Schön, dass du wieder dabei bist",
+    "return_text": "Deine letzte Einheit dieser Art war vor {days} Tagen. Steigere dich wieder Schritt für Schritt, auch wenn es sich leicht angefühlt hat.",
+    "faster_title": "Schneller als sonst",
+    "faster_text": "Im Schnitt {now}, gegenüber etwa {usual} in deinen letzten {count} Einheiten von ähnlicher Länge.",
+    "plan_done_time": "Die Zeit entspricht dem Plan.",
+    "plan_done_load": "Die Belastung entspricht dem Plan.",
+    "week_partial": "Einige Einheiten dieser Wochen haben keine Belastung, daher zeigen die Balken nicht alles, was du gemacht hast.",
+    "no_load": "Dafür gibt es keine Trainingsbelastung, daher zählt es nicht zu deinen Fitnesswerten.",
+    "no_sensor": "Mit Herzfrequenz oder Leistung zeigt diese E-Mail auch, wie hart es war.",
+    "no_zones_title": "Zu deinen Zonen fehlt nur ein Schritt",
+    "no_zones_text": "Trage in den Einstellungen deine Schwellen- oder maximale Herzfrequenz ein, dann zeigt diese E-Mail auch, wie lange du in jeder Zone warst."
   }
 }

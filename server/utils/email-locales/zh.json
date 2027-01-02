@@ -228,7 +228,7 @@
     "event_tomorrow": "{title} 就在明天。祝你好运！",
     "usual": "平时 {value}",
     "is_strength": "完成了 {time} 力量训练",
-    "means_strength": "负荷只反映了力量训练对肌肉要求的一部分，所以你的疲劳感可能比数字显示的更久。",
+    "means_strength": "数字只能反映肌肉承受的一部分负担，所以疲劳感可能比数字显示的更持久。",
     "done_title": "按计划完成",
     "shorter_title": "比计划短",
     "longer_title": "比计划长",
@@ -243,6 +243,17 @@
     "new_title": "很快就能比较了",
     "new_text": "训练约三周后，这封邮件还会显示每次训练与你平时训练的对比。",
     "chat": "向教练提问",
-    "finish_title": "你结束时比开始时更强"
+    "finish_title": "你结束时比开始时更强",
+    "return_title": "欢迎回来",
+    "return_text": "你上一次这类训练是在{days}天前。即使这次感觉轻松，也请循序渐进地恢复。",
+    "faster_title": "比平时更快",
+    "faster_text": "平均{now}，而最近{count}次长度相近的训练约为{usual}。",
+    "plan_done_time": "时间与计划一致。",
+    "plan_done_load": "负荷与计划一致。",
+    "week_partial": "这几周有些训练没有负荷数据，因此柱状图没有显示你完成的全部训练。",
+    "no_load": "这次训练没有负荷数据，因此不计入你的体能数值。",
+    "no_sensor": "如果有心率或功率，这封邮件还会显示训练有多辛苦。",
+    "no_zones_title": "离查看你的区间只差一步",
+    "no_zones_text": "在设置中填写阈值心率或最大心率，这封邮件就会显示你在每个区间的时间。"
   }
 }

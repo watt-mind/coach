@@ -105,7 +105,9 @@ async function findNextSession(
   timezone: string,
   language: string
 ): Promise<WorkoutEmailInput['next']> {
-  const today = getUserLocalDate(timezone, date)
+  // The email can go out the day after a late workout
+  const today = getUserLocalDate(timezone)
+  const workoutDay = getUserLocalDate(timezone, date)
   const next = await prisma.plannedWorkout.findFirst({
     where: {
       userId,
@@ -126,6 +128,7 @@ async function findNextSession(
   return {
     title: next.title,
     inDays: Math.round((next.date.getTime() - today.getTime()) / DAY_MS),
+    daysAfter: Math.round((next.date.getTime() - workoutDay.getTime()) / DAY_MS),
     weekday: new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' }).format(
       next.date
     ),

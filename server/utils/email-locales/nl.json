@@ -228,7 +228,7 @@
     "event_tomorrow": "{title} is morgen. Veel succes!",
     "usual": "meestal {value}",
     "is_strength": "{time} krachttraining gedaan",
-    "means_strength": "De belasting laat maar een deel zien van wat krachttraining van je spieren vraagt, dus je kunt het langer voelen dan het getal doet vermoeden.",
+    "means_strength": "Cijfers laten maar een deel zien van wat dit van je spieren vraagt, dus je kunt het langer voelen dan ze doen vermoeden.",
     "done_title": "Gedaan zoals gepland",
     "shorter_title": "Korter dan gepland",
     "longer_title": "Langer dan gepland",
@@ -243,6 +243,17 @@
     "new_title": "Binnenkort kun je vergelijken",
     "new_text": "Na ongeveer drie weken trainen laat deze e-mail ook zien hoe elke training zich verhoudt tot wat je gewend bent.",
     "chat": "Vraag het je coach",
-    "finish_title": "Je eindigde sterker dan je begon"
+    "finish_title": "Je eindigde sterker dan je begon",
+    "return_title": "Fijn dat je weer bezig bent",
+    "return_text": "Je laatste training van dit soort was {days} dagen geleden. Bouw het stap voor stap weer op, ook als het makkelijk voelde.",
+    "faster_title": "Sneller dan normaal",
+    "faster_text": "Gemiddeld {now}, tegenover ongeveer {usual} in je laatste {count} trainingen van vergelijkbare lengte.",
+    "plan_done_time": "De tijd komt overeen met het plan.",
+    "plan_done_load": "De belasting komt overeen met het plan.",
+    "week_partial": "Sommige trainingen van deze weken hebben geen belasting, dus de balken laten niet alles zien wat je hebt gedaan.",
+    "no_load": "Er is geen trainingsbelasting voor deze training, dus hij telt niet mee in je fitheidscijfers.",
+    "no_sensor": "Met hartslag of vermogen laat deze e-mail ook zien hoe zwaar het was.",
+    "no_zones_title": "Nog één stap naar je zones",
+    "no_zones_text": "Vul bij je instellingen je drempelhartslag of maximale hartslag in, dan laat deze e-mail ook zien hoe lang je in elke zone zat."
   }
 }

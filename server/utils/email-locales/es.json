@@ -228,7 +228,7 @@
     "event_tomorrow": "{title} es mañana. ¡Mucha suerte!",
     "usual": "habitual {value}",
     "is_strength": "{time} de trabajo de fuerza completados",
-    "means_strength": "La carga solo refleja una parte de lo que la fuerza exige a tus músculos, así que puedes notarlo más tiempo de lo que sugiere el número.",
+    "means_strength": "Los números muestran solo una parte de lo que esto exige a tus músculos, así que puedes notarlo más tiempo de lo que sugieren.",
     "done_title": "Completado según lo previsto",
     "shorter_title": "Más corto de lo previsto",
     "longer_title": "Más largo de lo previsto",
@@ -243,6 +243,17 @@
     "new_title": "Pronto habrá comparaciones",
     "new_text": "Después de unas tres semanas de entrenamientos, este correo también mostrará cómo se compara cada uno con lo habitual para ti.",
     "chat": "Preguntar a tu entrenador",
-    "finish_title": "Acabaste más fuerte de lo que empezaste"
+    "finish_title": "Acabaste más fuerte de lo que empezaste",
+    "return_title": "Qué bien tenerte de vuelta",
+    "return_text": "Tu última sesión de este tipo fue hace {days} días. Vuelve a aumentar paso a paso, aunque te haya parecido fácil.",
+    "faster_title": "Más rápido de lo habitual",
+    "faster_text": "Has hecho {now} de media, frente a unos {usual} en tus últimas {count} sesiones de duración parecida.",
+    "plan_done_time": "El tiempo coincide con lo planificado.",
+    "plan_done_load": "La carga coincide con lo planificado.",
+    "week_partial": "Algunas sesiones de estas semanas no tienen carga, así que las barras no muestran todo lo que hiciste.",
+    "no_load": "No hay carga de entrenamiento para esta sesión, así que no cuenta en tus datos de forma física.",
+    "no_sensor": "Con frecuencia cardíaca o potencia, este correo también muestra lo dura que fue.",
+    "no_zones_title": "Te falta un paso para ver tus zonas",
+    "no_zones_text": "Añade en los ajustes tu frecuencia cardíaca umbral o máxima y este correo también mostrará cuánto tiempo pasaste en cada zona."
   }
 }

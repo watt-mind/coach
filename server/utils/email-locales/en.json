@@ -228,7 +228,7 @@
     "event_tomorrow": "{title} is tomorrow. Good luck!",
     "usual": "usually {value}",
     "is_strength": "{time} of strength work done",
-    "means_strength": "The load only covers part of what strength work asks of your muscles, so your legs can feel it longer than the number suggests.",
+    "means_strength": "Numbers show only part of what this asks of your muscles, so you can feel it longer than they suggest.",
     "done_title": "Done as planned",
     "shorter_title": "Shorter than planned",
     "longer_title": "Longer than planned",
@@ -243,6 +243,17 @@
     "new_title": "Comparisons start soon",
     "new_text": "After about three weeks of workouts, this email also shows how each one compares with your usual training.",
     "chat": "Ask your coach about it",
-    "finish_title": "You finished stronger than you started"
+    "finish_title": "You finished stronger than you started",
+    "return_title": "Good to have you back at it",
+    "return_text": "Your last session of this kind was {days} days ago. Build up again step by step, even if it felt easy.",
+    "faster_title": "Faster than usual",
+    "faster_text": "You averaged {now}, compared with about {usual} in your last {count} sessions of similar length.",
+    "plan_done_time": "The time matches what was planned.",
+    "plan_done_load": "The load matches what was planned.",
+    "week_partial": "Some sessions of these weeks have no load, so the bars do not show everything you did.",
+    "no_load": "There is no training load for it, so it does not count in your fitness numbers.",
+    "no_sensor": "With heart rate or power, this email also shows how hard it was.",
+    "no_zones_title": "Your zones are one step away",
+    "no_zones_text": "Add your threshold or maximum heart rate in your settings, and this email also shows how long you spent in each zone."
   }
 }
