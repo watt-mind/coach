@@ -364,4 +364,41 @@ describe('what a coach would say', () => {
     expect(textOf(rides(190))).toContain('You held 200 W at an average of 140 bpm')
     expect(textOf(rides(212))).not.toContain('You held')
   })
+
+  it('calls no session the longest that is shorter than usual', () => {
+    const { workout } = input('long-run')
+    const quiet = [3, 10, 50, 53, 56, 59, 62, 65, 68].map((days) => ({
+      ...workout,
+      date: new Date(workout.date.getTime() - days * 86400000),
+      distanceMeters: workout.distanceMeters! * (days > 40 ? 1.4 : 0.5)
+    }))
+    expect(report('long-run', { history: quiet }).headline).not.toContain('longest')
+  })
+
+  it('does not take the zeros of a broken power meter for an easy ride', () => {
+    const time = Array.from({ length: 4 * 3600 }, (_, second) => second)
+    const result = report('intervals', {
+      workout: { ...input('intervals').workout, durationSec: time.length, averageHr: null },
+      streams: { time, watts: time.map((second) => (second % 20 ? 0 : 150)) },
+      efforts: [],
+      plan: null
+    })
+    expect(result.headline).not.toContain('recovery')
+    expect(result.shape).toBeUndefined()
+    expect(result.zones).toBeUndefined()
+  })
+
+  it('calls a normal week after quiet ones no big step while the athlete is fresh', () => {
+    const { workout } = input('intervals')
+    const session = { type: 'Ride', durationSec: 3600 }
+    const history = [2, 8, 15, 22, 25].map((days) => ({
+      ...session,
+      date: new Date(workout.date.getTime() - days * 86400000),
+      load: days < 7 ? 60 : 20
+    }))
+    const week = (ctl: number, atl: number) =>
+      report('intervals', { history, fitness: { ctl, atl } }).week?.text
+    expect(week(40, 30)).toContain('a step that builds fitness')
+    expect(week(20, 30)).toContain('a big step')
+  })
 })
