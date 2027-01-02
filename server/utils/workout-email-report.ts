@@ -306,10 +306,15 @@ function hasRecording({ streams, workout }: WorkoutEmailInput, name: 'watts' | '
   const values = streams?.[name]
   if (!time || time.length < 60 || !hasReadings(values) || values.length !== time.length)
     return false
-  const recorded = sampleCoverageSeconds(time).filter((_, index) =>
-    name === 'watts' ? values[index] !== null : (values[index] ?? 0) > 0
-  )
-  return sum(recorded) >= workout.durationSec * 0.5
+  const seconds = sampleCoverageSeconds(time)
+  const secondsWith = (counts: (value: number | null) => boolean) =>
+    sum(seconds.filter((_, index) => counts(values[index] ?? null)))
+  const isReading = (value: number | null) => (value ?? 0) > 0
+  // Coasting is a reading of power too, but hours of almost only zeros are a broken meter
+  return name === 'watts'
+    ? secondsWith((value) => value !== null) >= workout.durationSec * 0.5 &&
+        secondsWith(isReading) >= workout.durationSec * 0.3
+    : secondsWith(isReading) >= workout.durationSec * 0.5
 }
 
 /** The channel that tells how hard the session was: power with zones for it, else heart rate. */
@@ -531,6 +536,8 @@ function findLongest(input: WorkoutEmailInput, say: WorkoutEmailText): Finding |
   const weeks = Math.floor((workout.date.getTime() - since) / WEEK_MS)
   if (weeks < 4) return null
   const usual = median(earlier.map(size).filter(Boolean))
+  // After a quiet month a session can be the longest in a while and still an ordinary one
+  if (own < usual * 1.1) return null
   const format = (value: number) => {
     if (!byDistance) return durationText(value, say)
     const { value: amount, unit } = distanceOf(value, workout.type, input.distanceUnits, say)
@@ -973,9 +980,12 @@ function buildWeek(input: WorkoutEmailInput, say: WorkoutEmailText): WorkoutEmai
   })
   const usual = average(loads.slice(0, 3))
   const change = Math.round((load / usual - 1) * 100)
+  const form = fitness ? Math.round(fitness.ctl) - Math.round(fitness.atl) : 0
   const isTired = fitness && isOverloaded(fitness.ctl, fitness.atl)
+  // A normal week after quiet ones is no big step for someone who is still fresh
+  const isFresh = fitness && form >= 0
   const trend =
-    change >= 25 || (isTired && change >= 8)
+    (change >= 25 && !isFresh) || (isTired && change >= 8)
       ? 'much'
       : change >= 8
         ? 'more'
@@ -983,7 +993,6 @@ function buildWeek(input: WorkoutEmailInput, say: WorkoutEmailText): WorkoutEmai
           ? 'same'
           : 'less'
   const highest = Math.max(...loads)
-  const form = fitness ? Math.round(fitness.ctl) - Math.round(fitness.atl) : 0
   return {
     columns: loads.map((value, index) => ({
       label:
