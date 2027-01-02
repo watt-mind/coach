@@ -337,4 +337,31 @@ describe('what a coach would say', () => {
   it('leaves out an average from the minutes before a strap stopped', () => {
     expect(report('broken-sensors').stats.map(({ label }) => label)).not.toContain('Avg heart rate')
   })
+
+  it('promises comparisons only while it shows none', () => {
+    expect(titles(report('new-athlete'))).toContain('Comparisons start soon')
+    expect(titles(report('intervals', { isNew: true }))).not.toContain('Comparisons start soon')
+  })
+
+  it('compares the average power that it also shows, if the normalized power agrees', () => {
+    const ride = { type: 'Ride', durationSec: 3600, averageHr: 140, load: 60 }
+    const rides = (normalizedPower: number) => ({
+      efforts: [],
+      streams: undefined,
+      plan: undefined,
+      workout: { ...input('intervals').workout, ...ride, averageWatts: 200, normalizedPower: 212 },
+      history: [3, 5, 8, 10, 12].map((days) => ({
+        ...ride,
+        date: new Date(input('intervals').workout.date.getTime() - days * 86400000),
+        averageWatts: 180,
+        normalizedPower
+      }))
+    })
+    const textOf = (changes: Partial<WorkoutEmailInput>) => {
+      const { headline, summary, findings } = report('intervals', changes)
+      return [headline, summary, ...findings.flatMap(({ title, text }) => [title, text])].join(' ')
+    }
+    expect(textOf(rides(190))).toContain('You held 200 W at an average of 140 bpm')
+    expect(textOf(rides(212))).not.toContain('You held')
+  })
 })
