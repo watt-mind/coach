@@ -344,7 +344,7 @@ describe('what a coach would say', () => {
   })
 
   it('compares the average power that it also shows, if the normalized power agrees', () => {
-    const ride = { type: 'Ride', durationSec: 3600, averageHr: 140 }
+    const ride = { type: 'Ride', durationSec: 3600, averageHr: 140, load: 60 }
     const rides = (normalizedPower: number) => ({
       efforts: [],
       streams: undefined,
