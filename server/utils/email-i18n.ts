@@ -41,16 +41,7 @@ function subjectValue(
           .replaceAll('_', ' ')
       ]
     }
-    case 'WorkoutReceived': {
-      const workout =
-        props.distanceValue && props.distanceUnitLabel
-          ? `${props.distanceValue} ${props.distanceUnitLabel}`
-          : props.workoutTitle
-      const firstName = String(props.name ?? '')
-        .trim()
-        .split(/\s+/)[0]
-      return workout && firstName && firstName !== 'Athlete' ? `${firstName}, ${workout}` : workout
-    }
+    case 'WorkoutReceived':
     case 'WorkoutAnalysisReady':
       return props.workoutTitle
     case 'ThresholdUpdateDetected':
@@ -71,6 +62,10 @@ export function resolveEmailSubject(
   const normLang = (lang || 'en').toLowerCase().slice(0, 2)
   if (templateKey === 'MarketingBroadcast' && fallbackSubject) return fallbackSubject
   const messages = subjectsWithData[normLang] ?? en
+  // The news of the workout, such as "Tempo ride: New personal best over 20 min"
+  const { headline } = (props.report ?? {}) as { headline?: string }
+  if (headline && props.workoutTitle)
+    return `${props.workoutTitle}: ${headline}`.replace(/[\r\n]+/g, ' ')
   const value = subjectValue(templateKey, props, messages, normLang)
   if (value) {
     return messages[templateKey as keyof typeof en].replace('{value}', () =>

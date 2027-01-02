@@ -46,10 +46,10 @@ const packs: Record<
   zh: { messages: zh, quotas: zhQuotas, sports: zhSports }
 }
 
-type Template = Exclude<keyof typeof en, 'common' | 'WorkoutSummary'>
+type Template = Exclude<keyof typeof en, 'common' | 'WorkoutReport'>
 
 const isTemplate = (template: string): template is Template =>
-  template !== 'common' && template !== 'WorkoutSummary' && Object.hasOwn(en, template)
+  template !== 'common' && template !== 'WorkoutReport' && Object.hasOwn(en, template)
 
 /** The texts that every email shares, such as its footer. */
 export const commonEmailCopy = (language: string) =>
@@ -108,39 +108,6 @@ const features: Record<string, string> = {
   'AI chat': 'chat'
 }
 
-type Stat = { label: string; value: string; unit: string }
-
-/** The figures of a workout, each only when the workout has it. */
-function workoutStats(props: Record<string, any>, lang: UiLocale): Stat[] {
-  const { common } = packs[lang].messages
-  const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 })
-  const { tss, durationMinutes: minutes, distanceValue, averageWatts, averageHr } = props
-  const stats: Stat[] = []
-  // A recorded load of 0 is a load
-  if (typeof tss === 'number')
-    stats.push({ label: common.load, value: number.format(tss), unit: 'TSS' })
-  if (minutes)
-    stats.push({
-      label: common.duration,
-      value:
-        minutes < 60
-          ? String(minutes)
-          : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`,
-      unit: minutes < 60 ? common.minutes : common.hours
-    })
-  if (distanceValue)
-    stats.push({
-      label: common.distance,
-      value: number.format(distanceValue),
-      unit: props.distanceUnitLabel || 'km'
-    })
-  if (averageWatts)
-    stats.push({ label: common.power, value: number.format(averageWatts), unit: common.watts })
-  else if (averageHr)
-    stats.push({ label: common.heartRate, value: number.format(averageHr), unit: common.bpm })
-  return stats
-}
-
 /** A value with its unit: "256 W", but "4:10/km". */
 function withUnit(value: unknown, unit: string | undefined, lang: string) {
   const text = typeof value === 'number' ? new Intl.NumberFormat(lang).format(value) : String(value)
@@ -165,26 +132,23 @@ export function localizedEmailProps(
     month: 'long',
     day: 'numeric'
   })
+  const isWorkoutTemplate = template === 'WorkoutReceived' || template === 'WorkoutAnalysisReady'
   const title = props.workoutTitle === 'Workout' ? sports.sport_workout : props.workoutTitle
-  if (template === 'WorkoutReceived') {
+  if (isWorkoutTemplate) {
     result.workoutTitle = title
-    // The subject is built from it, so it gets the same decimal sign.
-    if (typeof props.distanceValue === 'number')
-      result.distanceValue = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(
-        props.distanceValue
-      )
-  }
-  if (template === 'WorkoutReceived' || template === 'WorkoutAnalysisReady')
-    result.stats = workoutStats(props, lang)
-  if (template === 'WorkoutAnalysisReady') {
-    result.workoutTitle = title
-    result.workoutDate = formatDate(props.workoutAt, props.workoutDate, lang, timezone, {
-      weekday: 'long',
-      month: 'short',
-      day: 'numeric'
-    })
-    if (props.workoutType)
-      result.workoutType = sports[`sport_${props.workoutType.toLowerCase()}`] ?? props.workoutType
+    const type = props.workoutType && String(props.workoutType)
+    result.workoutLine = [
+      title,
+      type && (sports[`sport_${type.toLowerCase()}`] ?? type),
+      formatDate(props.workoutAt, '', lang, timezone, {
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric'
+      })
+    ]
+      .filter(Boolean)
+      .filter((part, index, parts) => parts.indexOf(part) === index)
+      .join(' · ')
   }
   if (template === 'AccountDeletionScheduled')
     result.requestedText = formatDate(props.requestedAt, props.requestedAt, lang, timezone, {
@@ -241,7 +205,11 @@ export function localizedEmailProps(
     }),
     amount: amount ? ' (' + amount + ')' : ''
   }
-  const copy: Record<string, string> = { ...shared, ...body }
+  const copy: Record<string, string> = {
+    ...shared,
+    ...(isWorkoutTemplate && messages.WorkoutReport),
+    ...body
+  }
   // The first value ever has nothing to compare with
   const hasOldValue = Boolean(props.oldValue) && props.oldValue !== '–'
   if (template === 'ThresholdUpdateDetected' && !hasOldValue) copy.preview = '{metric}: {new}'

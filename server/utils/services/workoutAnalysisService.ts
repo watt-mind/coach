@@ -373,36 +373,9 @@ export async function runWorkoutAnalysis(
     // The athlete's email preferences are checked there
     if (source === 'AUTOMATIC') {
       try {
-        const planAdherence = await prisma.planAdherence.findUnique({
-          where: { workoutId },
-          select: { overallScore: true, summary: true, analysisStatus: true }
-        })
-
-        const recommendationHighlights = (structuredAnalysis.recommendations || [])
-          .slice(0, 3)
-          .map((rec) => {
-            if (rec.title && rec.description) return `${rec.title}: ${rec.description}`
-            return rec.title || rec.description
-          })
-          .filter((value): value is string => Boolean(value))
-
-        const adherenceSummary =
-          planAdherence?.analysisStatus === 'COMPLETED'
-            ? planAdherence.summary || undefined
-            : undefined
-        const adherenceScore =
-          planAdherence?.analysisStatus === 'COMPLETED'
-            ? planAdherence.overallScore || undefined
-            : undefined
-
         await queueWorkoutInsightEmail({
           workoutId,
-          triggerType: 'on-analysis-ready',
-          overallScore: structuredAnalysis.scores?.overall,
-          analysisSummary: structuredAnalysis.executive_summary,
-          recommendationHighlights,
-          adherenceSummary,
-          adherenceScore
+          triggerType: 'on-analysis-ready'
         })
       } catch {
         // ignore email queuing error

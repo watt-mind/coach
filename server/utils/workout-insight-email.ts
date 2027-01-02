@@ -1,26 +1,23 @@
-import {
-  getEffectiveTss,
-  getStressScore,
-  getStressScoreUnit,
-  WORKOUT_LOAD_SELECT
-} from '../../shared/training-load'
-import { readWorkoutEnergy } from '../../shared/workout-energy'
-import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { THRESHOLD_LABELS } from './email-body-i18n'
 import { prisma } from './db'
 import { queueEmail } from './email-service'
-import { formatUserDate, getStartOfDaysAgoUTC } from './date'
-import { findShownFtp } from './workout-ftp'
-import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { buildWorkoutStreamInsights } from './workout-email-stream-insights'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
 import { allowsAutomaticAi } from './ai-consent'
-import { adaptiveSport } from '../../shared/adaptive-sports'
 import { formatPromptPace } from './ai-prompt-format'
+import { dispatchTask } from './task-dispatcher'
+import { buildUserRunTags } from './trigger-run-tags'
+import {
+  EMAIL_ATHLETE_SELECT,
+  EMAIL_WORKOUT_SELECT,
+  loadWorkoutEmailInput,
+  type EmailAthlete,
+  type EmailWorkout
+} from './workout-email-data'
+import { buildWorkoutEmailReport } from './workout-email-report'
 import { isRecentForNotices, WORKOUT_NOTICE_LOOKBACK_MS } from './workout-notice-age'
-import { workoutCadence } from '../../shared/cadence'
-import { workoutSummaryText, type SummaryText } from './workout-summary-text'
 
+/** How long the recording and everything that follows from it usually take to arrive. */
+const WORKOUT_RECEIVED_DELAY = '5m'
 const WORKOUT_RECEIVED_MIN_DURATION_SEC = 10 * 60
 const WORKOUT_RECEIVED_COOLDOWN_MINUTES = 15
 const WORKOUT_RECEIVED_ACTIVE_STATUSES = [
@@ -38,11 +35,6 @@ type TriggerType = 'on-workout-received' | 'on-analysis-ready'
 type QueueWorkoutInsightEmailOptions = {
   workoutId: string
   triggerType: TriggerType
-  analysisSummary?: string
-  recommendationHighlights?: string[]
-  adherenceSummary?: string
-  adherenceScore?: number
-  overallScore?: number
 }
 
 function logWorkoutInsightSkip(context: Record<string, unknown>) {
@@ -103,249 +95,42 @@ export function evaluateWorkoutReceivedEligibility(input: {
   return { eligible: true as const }
 }
 
-function inferSportCategory(workoutType?: string | null): 'run' | 'ride' | 'other' {
-  if (!workoutType || adaptiveSport(workoutType)) return 'other'
-  const normalized = workoutType.toLowerCase()
-  if (normalized.includes('run') || normalized.includes('jog') || normalized.includes('trail'))
-    return 'run'
-  if (
-    normalized.includes('ride') ||
-    normalized.includes('cycle') ||
-    normalized.includes('bike') ||
-    normalized.includes('cycling')
+/** What both emails about a workout show. It is calculated from the numbers, no AI writes any of it. */
+export async function buildWorkoutEmailProps(workout: EmailWorkout, user: EmailAthlete) {
+  const baseUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'
+  return {
+    name: user.name || 'Athlete',
+    workoutId: workout.id,
+    workoutTitle: workout.title || 'Workout',
+    workoutType: workout.type || undefined,
+    workoutAt: workout.date.toISOString(),
+    report: buildWorkoutEmailReport(await loadWorkoutEmailInput(workout, user)),
+    workoutUrl: `${baseUrl}/workouts/${workout.id}`,
+    chatUrl: `${baseUrl}/chat?workoutId=${workout.id}`
+  }
+}
+
+/**
+ * Plans the email about a new activity. It waits until the recording, the link to the plan and the
+ * loads are stored, and until copies of the same activity from other apps are merged.
+ */
+export async function scheduleWorkoutReceivedEmail(workout: {
+  id: string
+  userId: string
+  date: Date
+  durationSec: number
+}) {
+  if (process.env.CW_DISABLE_EMAILS === '1') return
+  const { eligible } = evaluateWorkoutReceivedEligibility({
+    durationSec: workout.durationSec,
+    workoutDate: workout.date
+  })
+  if (!eligible) return
+  await dispatchTask(
+    'queue-workout-email',
+    { workoutId: workout.id },
+    { delay: WORKOUT_RECEIVED_DELAY, tags: buildUserRunTags(workout.userId) }
   )
-    return 'ride'
-  return 'other'
-}
-
-function buildQuickTake(options: {
-  sportCategory: 'run' | 'ride' | 'other'
-  tss?: number
-  averageCadence?: number
-  averageHr?: number
-  averageWatts?: number
-  maxHr?: number
-  ftp?: number
-  lthr?: number
-  userMaxHr?: number
-  say: SummaryText
-}) {
-  const {
-    sportCategory,
-    tss,
-    averageCadence,
-    averageHr,
-    averageWatts,
-    maxHr,
-    ftp,
-    lthr,
-    userMaxHr,
-    say
-  } = options
-
-  let quickTakeBody = say('quick_default')
-
-  if (typeof tss === 'number' && tss >= 100) {
-    quickTakeBody = say('quick_high')
-  } else if (typeof tss === 'number' && tss >= 60) {
-    quickTakeBody = say('quick_productive')
-  } else if (typeof tss === 'number' && tss > 0) {
-    quickTakeBody = say('quick_supportive')
-  }
-
-  if (
-    sportCategory === 'run' &&
-    typeof averageCadence === 'number' &&
-    averageCadence >= 165 &&
-    averageCadence <= 185
-  ) {
-    quickTakeBody += ` ${say('quick_run_cadence')}`
-  }
-
-  if (sportCategory === 'ride' && typeof averageCadence === 'number' && averageCadence >= 85) {
-    quickTakeBody += ` ${say('quick_ride_cadence')}`
-  }
-
-  // Efficiency signal: High relative power for low relative HR
-  const relPower =
-    typeof averageWatts === 'number' && typeof ftp === 'number' && ftp > 0
-      ? averageWatts / ftp
-      : null
-  const relHr =
-    typeof averageHr === 'number' && typeof lthr === 'number' && lthr > 0 ? averageHr / lthr : null
-
-  const efficiencyMessage =
-    relPower && relHr && relPower >= 0.7 && relHr <= 0.85 ? say(`eff_${sportCategory}`) : undefined
-
-  // Intensity signal: Touching high % of max HR or LTHR
-  const maxRelHr =
-    typeof maxHr === 'number' && typeof userMaxHr === 'number' && userMaxHr > 0
-      ? maxHr / userMaxHr
-      : null
-  const maxRelLthr =
-    typeof maxHr === 'number' && typeof lthr === 'number' && lthr > 0 ? maxHr / lthr : null
-
-  const recoveryMessage =
-    (maxRelHr && maxRelHr >= 0.95) || (maxRelLthr && maxRelLthr >= 1.05)
-      ? say(`top_${sportCategory}`)
-      : undefined
-
-  return { quickTakeBody, efficiencyMessage, recoveryMessage }
-}
-
-const METERS_PER_MILE = 1609.344
-
-export function formatEmailDistance(
-  distanceMeters?: number | null,
-  distanceUnits?: string | null
-): { value: number; unitLabel: string; label: string } | null {
-  if (!distanceMeters || distanceMeters <= 0) return null
-
-  const isMiles = distanceUnits === 'Miles'
-  const value = isMiles
-    ? Math.round((distanceMeters / METERS_PER_MILE) * 10) / 10
-    : Math.round((distanceMeters / 1000) * 10) / 10
-  const unitLabel = isMiles ? 'mi' : 'km'
-
-  return { value, unitLabel, label: `${value.toFixed(1)} ${unitLabel}` }
-}
-
-function buildLoadContext(say: SummaryText, tss7d?: number, weeklyTssBaseline28d?: number) {
-  if (
-    typeof tss7d !== 'number' ||
-    typeof weeklyTssBaseline28d !== 'number' ||
-    weeklyTssBaseline28d <= 0
-  ) {
-    return {
-      loadContextBody: say('load_none'),
-      loadDeltaPct: undefined as number | undefined
-    }
-  }
-
-  const loadDeltaPct = Math.round(((tss7d - weeklyTssBaseline28d) / weeklyTssBaseline28d) * 100)
-
-  if (loadDeltaPct >= 20) {
-    return {
-      loadContextBody: say('load_aggressive'),
-      loadDeltaPct
-    }
-  }
-
-  if (loadDeltaPct >= 6) {
-    return {
-      loadContextBody: say('load_progressive'),
-      loadDeltaPct
-    }
-  }
-
-  if (loadDeltaPct >= -10) {
-    return {
-      loadContextBody: say('load_balanced'),
-      loadDeltaPct
-    }
-  }
-
-  return {
-    loadContextBody: say('load_recovery'),
-    loadDeltaPct
-  }
-}
-
-function buildSportLens(options: {
-  sportCategory: 'run' | 'ride' | 'other'
-  averageCadence?: number
-  averageHr?: number
-  averageWatts?: number
-  sportFtp?: number
-  sportLthr?: number
-  sportMaxHr?: number
-  say: SummaryText
-}) {
-  const {
-    sportCategory,
-    averageCadence,
-    averageHr,
-    averageWatts,
-    sportFtp,
-    sportLthr,
-    sportMaxHr,
-    say
-  } = options
-
-  if (sportCategory === 'ride') {
-    if (typeof averageWatts === 'number' && typeof sportFtp === 'number' && sportFtp > 0) {
-      const ftpPct = Math.round((averageWatts / sportFtp) * 100)
-      if (ftpPct < 75) {
-        return {
-          sportLensBody: say('ride_endurance', { pct: ftpPct })
-        }
-      }
-      if (ftpPct <= 89) {
-        return {
-          sportLensBody: say('ride_tempo', { pct: ftpPct })
-        }
-      }
-      if (ftpPct <= 105) {
-        return {
-          sportLensBody: say('ride_threshold', { pct: ftpPct })
-        }
-      }
-      return {
-        sportLensBody: say('ride_high', { pct: ftpPct })
-      }
-    }
-
-    if (typeof averageCadence === 'number') {
-      if (averageCadence >= 90) {
-        return {
-          sportLensBody: say('ride_cadence_high')
-        }
-      }
-      if (averageCadence <= 75) {
-        return {
-          sportLensBody: say('ride_cadence_low')
-        }
-      }
-    }
-  }
-
-  if (sportCategory === 'run') {
-    if (typeof averageHr === 'number' && typeof sportLthr === 'number' && sportLthr > 0) {
-      const lthrPct = Math.round((averageHr / sportLthr) * 100)
-      if (lthrPct < 85) {
-        return {
-          sportLensBody: say('run_aerobic', { pct: lthrPct })
-        }
-      }
-      if (lthrPct <= 95) {
-        return {
-          sportLensBody: say('run_steady', { pct: lthrPct })
-        }
-      }
-      return {
-        sportLensBody: say('run_threshold', { pct: lthrPct })
-      }
-    }
-
-    if (typeof averageCadence === 'number') {
-      if (averageCadence < 160) {
-        return {
-          sportLensBody: say('run_cadence_low')
-        }
-      }
-    }
-  }
-
-  if (typeof averageHr === 'number' && typeof sportMaxHr === 'number' && sportMaxHr > 0) {
-    const maxHrPct = Math.round((averageHr / sportMaxHr) * 100)
-    return {
-      sportLensBody: say('max_hr', { pct: maxHrPct })
-    }
-  }
-
-  return {
-    sportLensBody: say('lens_default')
-  }
 }
 
 export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmailOptions) {
@@ -360,67 +145,32 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     return { queued: false, reason: 'emails_disabled_by_environment' }
   }
 
-  const workoutRecord = await prisma.workout.findUnique({
+  const workout = await prisma.workout.findUnique({
     where: { id: workoutId },
-    select: {
-      id: true,
-      userId: true,
-      isDuplicate: true,
-      title: true,
-      date: true,
-      type: true,
-      durationSec: true,
-      elapsedTimeSec: true,
-      distanceMeters: true,
-      elevationGain: true,
-      averageCadence: true,
-      maxCadence: true,
-      averageHr: true,
-      maxHr: true,
-      averageWatts: true,
-      normalizedPower: true,
-      ...WORKOUT_LOAD_SELECT,
-      ftp: true,
-      kilojoules: true,
-      calories: true,
-      manuallyEditedFields: true,
-      overallScore: true,
-      decoupling: true,
-      wPrime: true,
-      wBalDepletion: true
-    }
+    select: EMAIL_WORKOUT_SELECT
   })
 
-  if (!workoutRecord) {
+  if (!workout) {
     logWorkoutInsightSkip({ ...logContext, reason: 'workout_not_found' })
     return { queued: false, reason: 'workout_not_found' }
   }
 
-  if (workoutRecord.isDuplicate) {
+  if (workout.isDuplicate) {
     logWorkoutInsightSkip({
       ...logContext,
-      userId: workoutRecord.userId,
+      userId: workout.userId,
       reason: 'duplicate_workout'
     })
     return { queued: false, reason: 'duplicate_workout' }
   }
 
-  const streamMap = await workoutStreamRepository.findManyByWorkoutIds([workoutRecord.id], {
-    fields: ['cadence', 'distance', 'grade', 'moving', 'surges']
-  })
-  const workout = { ...workoutRecord, streams: streamMap.get(workoutRecord.id) ?? null }
-
   const [user, pref] = await Promise.all([
     prisma.user.findUnique({
       where: { id: workout.userId },
       select: {
-        id: true,
-        name: true,
-        timezone: true,
+        ...EMAIL_ATHLETE_SELECT,
         aiAutoAnalyzeWorkouts: true,
         aiConsentGranted: true,
-        distanceUnits: true,
-        uiLanguage: true,
         deactivatedAt: true
       }
     }),
@@ -477,8 +227,6 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     return { queued: false, reason: 'unsupported_workout_type' }
   }
 
-  const timezone = user.timezone || 'UTC'
-  const baseUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'
   const distanceKm =
     workout.distanceMeters && workout.distanceMeters > 0
       ? Math.round((workout.distanceMeters / 1000) * 10) / 10
@@ -492,147 +240,6 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   })
   const workoutReceivedIdempotencyKey = `workout-received:${workoutReceivedFingerprint}`
   const workoutAnalysisIdempotencyKey = `workout-analysis:${workout.id}`
-
-  const consistencyWindowStart = getStartOfDaysAgoUTC(timezone, 6, workout.date)
-  const tssWindowStart = getStartOfDaysAgoUTC(timezone, 27, workout.date)
-
-  const [workoutsLast7Days, windowWorkouts, sportSettings] = await Promise.all([
-    prisma.workout.count({
-      where: {
-        userId: workout.userId,
-        isDuplicate: false,
-        date: {
-          gte: consistencyWindowStart,
-          lte: workout.date
-        }
-      }
-    }),
-    prisma.workout.findMany({
-      where: {
-        userId: workout.userId,
-        isDuplicate: false,
-        date: {
-          gte: tssWindowStart,
-          lte: workout.date
-        }
-      },
-      select: {
-        date: true,
-        ...WORKOUT_LOAD_SELECT
-      }
-    }),
-    sportSettingsRepository.getForActivityType(workout.userId, workout.type || '')
-  ])
-
-  const say = workoutSummaryText(user.uiLanguage)
-  const consistencyMessage =
-    workoutsLast7Days >= 3 ? say('consistency', { count: workoutsLast7Days }) : undefined
-
-  const sportCategory = inferSportCategory(workout.type)
-  // A ride goes by the FTP it was recorded with, as in its interval analysis
-  const generalFtp = workout.ftp || sportSettings?.ftp
-  const ftp = (await findShownFtp(workout.userId, workout, generalFtp)) || undefined
-  // The emails label this value TSS, so a TRIMP-only load is left out.
-  // A recorded 0 is a load; a workout without any has none.
-  const emailTss =
-    getStressScoreUnit(workout) === 'TSS' ? (getEffectiveTss(workout) ?? undefined) : undefined
-  const tss28d = windowWorkouts.reduce((sum, entry) => sum + getStressScore(entry), 0)
-  const start7d = getStartOfDaysAgoUTC(timezone, 6, workout.date)
-  const lastWeek = windowWorkouts.filter((entry) => entry.date >= start7d)
-  const tss7d = lastWeek.reduce((sum, entry) => sum + getStressScore(entry), 0)
-  const hasWeekLoad = lastWeek.some((entry) => getEffectiveTss(entry) !== null)
-  const weeklyTssBaseline28d = tss28d > 0 ? Math.round((tss28d / 4) * 10) / 10 : undefined
-  // With only the last days on record, their quarter would pass for a usual week
-  const hasHistory = windowWorkouts.some(
-    (entry) => entry.date < getStartOfDaysAgoUTC(timezone, 20, workout.date)
-  )
-  const { loadContextBody, loadDeltaPct } = buildLoadContext(
-    say,
-    hasWeekLoad && hasHistory ? Math.round(tss7d) : undefined,
-    weeklyTssBaseline28d
-  )
-  const averageCadence = workoutCadence(workout, workout.averageCadence) || undefined
-  const { quickTakeBody, efficiencyMessage, recoveryMessage } = buildQuickTake({
-    sportCategory,
-    tss: emailTss,
-    averageCadence,
-    averageHr: workout.averageHr || undefined,
-    averageWatts: workout.averageWatts || undefined,
-    maxHr: workout.maxHr || undefined,
-    ftp,
-    lthr: sportSettings?.lthr || undefined,
-    userMaxHr: sportSettings?.maxHr || undefined,
-    say
-  })
-  const { sportLensBody } = buildSportLens({
-    sportCategory,
-    averageCadence,
-    averageHr: workout.averageHr || undefined,
-    averageWatts: workout.averageWatts || undefined,
-    sportFtp: ftp,
-    sportLthr: sportSettings?.lthr || undefined,
-    sportMaxHr: sportSettings?.maxHr || undefined,
-    say
-  })
-  const streamInsights = buildWorkoutStreamInsights({
-    language: user.uiLanguage,
-    durationSec: workout.durationSec,
-    elapsedTimeSec: workout.elapsedTimeSec,
-    decouplingPct: workout.decoupling,
-    ftp,
-    wPrime: workout.wPrime || sportSettings?.wPrime || undefined,
-    wBalDepletion: workout.wBalDepletion,
-    streams: workout.streams
-      ? {
-          time: workout.streams.time,
-          watts: workout.streams.watts,
-          heartrate: workout.streams.heartrate,
-          cadence: workout.streams.cadence,
-          distance: workout.streams.distance,
-          grade: workout.streams.grade,
-          moving: workout.streams.moving,
-          surges: workout.streams.surges,
-          extrasMeta: workout.streams.extrasMeta
-        }
-      : undefined
-  })
-  const distanceDisplay = formatEmailDistance(workout.distanceMeters, user.distanceUnits)
-
-  const commonProps = {
-    name: user.name || 'Athlete',
-    workoutId: workout.id,
-    workoutTitle: workout.title || 'Workout',
-    workoutDate: formatUserDate(workout.date, timezone, 'EEEE, MMM d'),
-    workoutType: workout.type || undefined,
-    durationMinutes: workout.durationSec ? Math.round(workout.durationSec / 60) : undefined,
-    distanceValue: distanceDisplay?.value,
-    distanceUnitLabel: distanceDisplay?.unitLabel,
-    elevationGain: workout.elevationGain || undefined,
-    averageCadence,
-    averageHr: workout.averageHr || undefined,
-    maxHr: workout.maxHr || undefined,
-    averageWatts: workout.averageWatts || undefined,
-    normalizedPower: workout.normalizedPower || undefined,
-    tss: emailTss,
-    kilojoules: readWorkoutEnergy(workout).kilojoules || undefined,
-    calories: readWorkoutEnergy(workout).calories || undefined,
-    tss7d: hasWeekLoad ? Math.round(tss7d) : undefined,
-    weeklyTssBaseline28d,
-    loadContextBody,
-    loadDeltaPct,
-    workoutsLast7Days,
-    consistencyMessage,
-    quickTakeBody,
-    efficiencyMessage,
-    recoveryMessage,
-    sportLensBody,
-    streamInsightBullets: streamInsights.bullets.length > 0 ? streamInsights.bullets : undefined,
-    streamInsightWhatItMeans: streamInsights.whatItMeans,
-    streamInsightNextSuggestion: streamInsights.nextWorkoutSuggestion,
-    workoutUrl: `${baseUrl}/workouts/${workout.id}`,
-    shareUrl: `${baseUrl}/workouts/${workout.id}?share=true`,
-    chatUrl: `${baseUrl}/chat?workoutId=${workout.id}`
-  }
 
   if (triggerType === 'on-workout-received') {
     if (user.aiAutoAnalyzeWorkouts && allowsAutomaticAi(user)) {
@@ -706,7 +313,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       eventKey: `WORKOUT_RECEIVED_${workout.id}`,
       idempotencyKey: workoutReceivedIdempotencyKey,
       props: {
-        ...commonProps,
+        ...(await buildWorkoutEmailProps(workout, user)),
         activityFingerprint: workoutReceivedFingerprint
       }
     })
@@ -740,15 +347,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     templateKey: 'WorkoutAnalysisReady',
     eventKey: `WORKOUT_INSIGHTS_READY_${workout.id}`,
     idempotencyKey: workoutAnalysisIdempotencyKey,
-    props: {
-      ...commonProps,
-      workoutAt: workout.date.toISOString(),
-      overallScore: options.overallScore ?? workout.overallScore ?? undefined,
-      analysisSummary: options.analysisSummary,
-      recommendationHighlights: options.recommendationHighlights,
-      adherenceSummary: options.adherenceSummary,
-      adherenceScore: options.adherenceScore
-    }
+    props: await buildWorkoutEmailProps(workout, user)
   })
 
   return { queued: true, templateKey: 'WorkoutAnalysisReady' }

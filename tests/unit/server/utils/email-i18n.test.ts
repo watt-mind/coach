@@ -23,11 +23,6 @@ describe('Email i18n Subject Resolution', () => {
       ['CoachInvite', { coachName: 'Sam' }, 'Sam'],
       ['TeamInvite', { teamName: 'Alpine' }, 'Alpine'],
       ['WorkoutReceived', { workoutTitle: 'Tempo' }, 'Tempo'],
-      [
-        'WorkoutReceived',
-        { name: 'Sam Reed', distanceValue: 32, distanceUnitLabel: 'km' },
-        '32 km'
-      ],
       ['WorkoutAnalysisReady', { workoutTitle: 'Intervals' }, 'Intervals'],
       ['ThresholdUpdateDetected', { sportProfileName: 'Ride', metricLabel: 'FTP' }, 'Ride FTP'],
       ['DailyRecommendation', { recommendation: 'Rest' }, restLabel]
