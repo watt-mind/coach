@@ -1222,12 +1222,14 @@ export function buildWorkoutEmailReport(data: WorkoutEmailInput): WorkoutEmailRe
     hasRecording(input, 'watts')
   )
     findings.push({ key: 'zones', title: say('no_zones_title'), text: say('no_ftp_text') })
-  if (input.isNew) findings.push({ key: 'new', title: say('new_title'), text: say('new_text') })
+  const stats = buildStats(input, say)
+  if (input.isNew && !stats.some(({ usual }) => usual))
+    findings.push({ key: 'new', title: say('new_title'), text: say('new_text') })
 
   return {
     headline,
     summary,
-    stats: buildStats(input, say),
+    stats,
     shape: channel ? buildShape(channel, say) : undefined,
     zones: channel ? buildZones(channel, say) : undefined,
     findings: findings
